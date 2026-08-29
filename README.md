@@ -86,6 +86,59 @@ flutter analyze
 
 ---
 
+## Builds (GitHub Actions)
+
+`.github/workflows/build.yml` runs on every branch push and on manual
+dispatch. It gates on `dart format`, `flutter analyze --fatal-infos` and
+`flutter test`, then builds in parallel:
+
+| Job | Output | Artifact |
+|---|---|---|
+| Android | Universal APK | `salahlearn-android-apk` |
+| Android | App Bundle (Play Store) | `salahlearn-android-aab` |
+| Windows | Zipped x64 release build | `salahlearn-windows-x64` |
+
+Download them from the **Artifacts** section of a finished run. The Windows
+zip contains the whole runner directory — the `.exe` needs the Flutter DLLs
+and `data/` folder beside it, so unzip it all and run the `.exe` from there.
+
+Pushing a tag (`git tag v0.1.0 && git push origin v0.1.0`) additionally
+attaches all three to a **draft** GitHub release; a human decides when it
+goes public.
+
+The Flutter version is pinned in the workflow's `env` block, so an upstream
+SDK release cannot break the build on its own.
+
+### Android signing
+
+Without secrets the release APK is signed with **debug keys** — fine for
+sideloading and testing, but Google Play will reject it. To sign properly,
+add four repository secrets (*Settings → Secrets and variables → Actions*):
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 upload-keystore.jks` |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Key alias |
+| `ANDROID_KEY_PASSWORD` | Key password |
+
+Generate a keystore with:
+
+```bash
+keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA \
+        -keysize 2048 -validity 10000 -alias upload
+```
+
+The workflow writes `android/key.properties` from those secrets and deletes
+it (and the keystore) afterwards, whether the build succeeded or not. Both
+files are git-ignored; **never commit them**. With no secrets set, the build
+still succeeds and logs a warning saying the output is debug-signed.
+
+To sign a local release build, create `android/key.properties` yourself with
+the same four keys.
+
+---
+
 ## Adding content
 
 Lessons are data. To add a unit:
