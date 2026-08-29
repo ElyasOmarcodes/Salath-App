@@ -1,0 +1,75 @@
+{
+  "app": {
+    "name": "SalahLearn",
+    "tagline": "قدم په قدم د لمانځه زده کړه"
+  },
+  "common": {
+    "continue": "دوام ورکړه",
+    "check": "وګوره",
+    "skip": "پرېښودل",
+    "cancel": "لغوه",
+    "retry": "بیا هڅه وکړه",
+    "close": "بندول",
+    "next": "بل",
+    "back": "شاته",
+    "done": "بشپړ شو",
+    "correct": "سم",
+    "wrong": "ناسم",
+    "loading": "بارېږي…",
+    "errorTitle": "یوه ستونزه رامنځته شوه",
+    "settings": "تنظیمات"
+  },
+  "home": {
+    "greeting": "السلام علیکم!",
+    "subtitle": "نن د لمانځه یو نوی قدم زده کړه",
+    "locked": "تړلی",
+    "start": "پیل",
+    "review": "بیاکتنه",
+    "unitLabel": "{} یونټ",
+    "lessonCount": "{} درسونه",
+    "unlockHint": "د دې درس د پرانیستلو لپاره مخکینی درس بشپړ کړه"
+  },
+  "gamification": {
+    "xp": "XP",
+    "xpLabel": "تجربه",
+    "streak": "تسلسل",
+    "hearts": "زړونه",
+    "level": "درجه",
+    "days": "ورځې",
+    "levelUp": "نوې درجې ته ورسېدې!",
+    "outOfHeartsTitle": "ستا زړونه ختم شول",
+    "outOfHeartsBody": "زړونه له وخت سره بیرته ډکېږي. لږه دمه وکړه او بیا راشه.",
+    "refillIn": "بل زړه په {} کې",
+    "streakKept": "تسلسل دې وساته — {} ورځې!"
+  },
+  "quiz": {
+    "correctFeedback": "ډېر ښه!",
+    "wrongFeedback": "سمه نه ده",
+    "correctAnswerIs": "سم ځواب:",
+    "tapToListen": "د اورېدو لپاره کېکاږه",
+    "mcqHint": "سم ځواب وټاکه",
+    "reorderHint": "کلمې په سم ترتیب کېکاږه",
+    "matchHint": "هره جوړه سره ونښلوه",
+    "lessonComplete": "درس بشپړ شو!",
+    "xpEarned": "+{} XP",
+    "accuracy": "دقت",
+    "exitTitle": "درس پرېږدې؟",
+    "exitBody": "په دې درس کې دې پرمختګ له لاسه ځي.",
+    "exitConfirm": "پرېښودل",
+    "keepLearning": "زده کړې ته دوام",
+    "lessonFailed": "درس بشپړ نه شو",
+    "lessonFailedBody": "ستا زړونه ختم شول. درس بیا وګوره او بیا هڅه وکړه."
+  },
+  "settings": {
+    "title": "تنظیمات",
+    "language": "ژبه",
+    "theme": "بڼه",
+    "themeLight": "روښانه",
+    "themeDark": "تیاره",
+    "themeSystem": "د سیسټم مطابق",
+    "sound": "غږیز اغېزې",
+    "resetProgress": "پرمختګ له سره پیل",
+    "resetConfirm": "ستا ټول XP، تسلسل او بشپړ شوي درسونه به پاک شي. ډاډه یې؟",
+    "about": "په اړه"
+  }
+}

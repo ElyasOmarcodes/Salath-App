@@ -1,0 +1,75 @@
+{
+  "app": {
+    "name": "SalahLearn",
+    "tagline": "Learn to pray, step by step"
+  },
+  "common": {
+    "continue": "Continue",
+    "check": "Check",
+    "skip": "Skip",
+    "cancel": "Cancel",
+    "retry": "Try again",
+    "close": "Close",
+    "next": "Next",
+    "back": "Back",
+    "done": "Done",
+    "correct": "Correct",
+    "wrong": "Not quite",
+    "loading": "Loading…",
+    "errorTitle": "Something went wrong",
+    "settings": "Settings"
+  },
+  "home": {
+    "greeting": "As-salamu alaykum!",
+    "subtitle": "Learn a new step of the prayer today",
+    "locked": "Locked",
+    "start": "Start",
+    "review": "Review",
+    "unitLabel": "Unit {}",
+    "lessonCount": "{} lessons",
+    "unlockHint": "Finish the previous lesson to unlock this one"
+  },
+  "gamification": {
+    "xp": "XP",
+    "xpLabel": "Experience",
+    "streak": "Streak",
+    "hearts": "Hearts",
+    "level": "Level",
+    "days": "days",
+    "levelUp": "You reached a new level!",
+    "outOfHeartsTitle": "You are out of hearts",
+    "outOfHeartsBody": "Hearts refill over time. Take a short break and come back.",
+    "refillIn": "Next heart in {}",
+    "streakKept": "Streak kept — {} days!"
+  },
+  "quiz": {
+    "correctFeedback": "Excellent!",
+    "wrongFeedback": "Not quite",
+    "correctAnswerIs": "Correct answer:",
+    "tapToListen": "Tap to listen",
+    "mcqHint": "Choose the correct answer",
+    "reorderHint": "Tap the words in the correct order",
+    "matchHint": "Match each pair",
+    "lessonComplete": "Lesson complete!",
+    "xpEarned": "+{} XP",
+    "accuracy": "Accuracy",
+    "exitTitle": "Leave the lesson?",
+    "exitBody": "Your progress in this lesson will be lost.",
+    "exitConfirm": "Leave",
+    "keepLearning": "Keep learning",
+    "lessonFailed": "Lesson not finished",
+    "lessonFailedBody": "You ran out of hearts. Review the lesson and try again."
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "theme": "Appearance",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System",
+    "sound": "Sound effects",
+    "resetProgress": "Reset progress",
+    "resetConfirm": "All your XP, streaks and finished lessons will be erased. Are you sure?",
+    "about": "About"
+  }
+}

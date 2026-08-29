@@ -1,0 +1,311 @@
+{
+  "id": "unit_wudu",
+  "order": 1,
+  "color": "#2E9E5B",
+  "title": {
+    "ps": "د اودس زده کړه",
+    "en": "Learning Wudu"
+  },
+  "description": {
+    "ps": "د لمانځه دمخه پاکوالی — له نیت څخه تر دعا پورې.",
+    "en": "The purity that comes before prayer — from intention to the closing du'a."
+  },
+  "lessons": [
+    {
+      "id": "lesson_wudu_intro",
+      "order": 1,
+      "xpReward": 20,
+      "title": { "ps": "اودس څه دی؟", "en": "What is Wudu?" },
+      "subtitle": { "ps": "لومړنۍ پېژندنه", "en": "First introduction" },
+      "steps": [
+        {
+          "id": "s1",
+          "type": "info",
+          "prompt": { "ps": "اودس څه دی؟", "en": "What is Wudu?" },
+          "body": {
+            "ps": "اودس هغه ځانګړی پاکوالی دی چې مسلمان یې د لمانځه دمخه کوي. په اودس کې د بدن ځینې غړي په اوبو پرېمینځل کېږي. پرته له اودسه لمونځ نه کېږي.",
+            "en": "Wudu is the ritual purification a Muslim performs before prayer: washing certain parts of the body with water. Prayer is not valid without it."
+          }
+        },
+        {
+          "id": "s2",
+          "type": "mcq",
+          "prompt": {
+            "ps": "د لمانځه دمخه څه شی اړین دی؟",
+            "en": "What is required before prayer?"
+          },
+          "correct": "o2",
+          "options": [
+            { "id": "o1", "label": { "ps": "خوب", "en": "Sleep" } },
+            { "id": "o2", "label": { "ps": "اودس", "en": "Wudu" } },
+            { "id": "o3", "label": { "ps": "سفر", "en": "Travel" } },
+            { "id": "o4", "label": { "ps": "ډوډۍ", "en": "Food" } }
+          ]
+        },
+        {
+          "id": "s3",
+          "type": "info",
+          "prompt": { "ps": "د اودس پیل", "en": "Starting Wudu" },
+          "body": {
+            "ps": "اودس په نیت پیلېږي — یعنې په زړه کې اراده چې زه د لمانځه لپاره اودس کوم. بیا «بسم الله» ویل کېږي.",
+            "en": "Wudu begins with the intention (niyyah) — resolving in your heart that you are purifying yourself for prayer. Then you say \"Bismillah\"."
+          },
+          "recitation": {
+            "arabic": "بِسْمِ اللهِ",
+            "transliteration": { "ps": "بِسمِ الله", "en": "Bismillah" },
+            "translation": {
+              "ps": "د الله په نامه",
+              "en": "In the name of Allah"
+            },
+            "audio": "assets/audio/wudu_bismillah.mp3"
+          }
+        },
+        {
+          "id": "s4",
+          "type": "mcq",
+          "prompt": {
+            "ps": "د اودس په پیل کې څه ویل کېږي؟",
+            "en": "What is said at the start of Wudu?"
+          },
+          "correct": "o2",
+          "options": [
+            { "id": "o1", "arabic": "اَللهُ اَکْبَر", "label": { "ps": "الله اکبر", "en": "Allahu Akbar" } },
+            { "id": "o2", "arabic": "بِسْمِ اللهِ", "label": { "ps": "بسم الله", "en": "Bismillah" } },
+            { "id": "o3", "arabic": "سُبْحَانَ اللهِ", "label": { "ps": "سبحان الله", "en": "SubhanAllah" } },
+            { "id": "o4", "arabic": "اَلْحَمْدُ لِلّٰهِ", "label": { "ps": "الحمد لله", "en": "Alhamdulillah" } }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lesson_wudu_fard",
+      "order": 2,
+      "xpReward": 25,
+      "title": { "ps": "د اودس فرضونه", "en": "The obligations of Wudu" },
+      "subtitle": { "ps": "څلور فرضه", "en": "The four obligatory acts" },
+      "steps": [
+        {
+          "id": "s1",
+          "type": "info",
+          "prompt": { "ps": "د اودس څلور فرضونه", "en": "The four obligations" },
+          "body": {
+            "ps": "۱) مخ پرېمینځل\n۲) دواړه لاسونه تر څنګلو پورې پرېمینځل\n۳) د سر څلورمې برخې مسح\n۴) دواړه پښې تر بجلیکو پورې پرېمینځل\n\nکه یو له دې څلورو پاتې شي، اودس نه کېږي.",
+            "en": "1) Washing the face\n2) Washing both arms up to and including the elbows\n3) Wiping a quarter of the head\n4) Washing both feet up to and including the ankles\n\nIf any one of these is left out, the Wudu is not valid."
+          }
+        },
+        {
+          "id": "s2",
+          "type": "mcq",
+          "prompt": {
+            "ps": "د اودس فرضونه څو دي؟",
+            "en": "How many obligatory acts does Wudu have?"
+          },
+          "correct": "o3",
+          "options": [
+            { "id": "o1", "label": { "ps": "دوه", "en": "Two" } },
+            { "id": "o2", "label": { "ps": "درې", "en": "Three" } },
+            { "id": "o3", "label": { "ps": "څلور", "en": "Four" } },
+            { "id": "o4", "label": { "ps": "شپږ", "en": "Six" } }
+          ]
+        },
+        {
+          "id": "s3",
+          "type": "match",
+          "prompt": {
+            "ps": "هر غړی له خپل کار سره ونښلوه",
+            "en": "Match each body part with what is done to it"
+          },
+          "pairs": [
+            {
+              "id": "p1",
+              "left": { "ps": "مخ", "en": "The face" },
+              "right": { "ps": "پرېمینځل", "en": "Is washed" }
+            },
+            {
+              "id": "p2",
+              "left": { "ps": "سر", "en": "The head" },
+              "right": { "ps": "مسح کول", "en": "Is wiped" }
+            },
+            {
+              "id": "p3",
+              "left": { "ps": "لاسونه", "en": "The arms" },
+              "right": { "ps": "تر څنګلو پورې", "en": "Up to the elbows" }
+            },
+            {
+              "id": "p4",
+              "left": { "ps": "پښې", "en": "The feet" },
+              "right": { "ps": "تر بجلیکو پورې", "en": "Up to the ankles" }
+            }
+          ]
+        },
+        {
+          "id": "s4",
+          "type": "mcq",
+          "prompt": {
+            "ps": "د سر مسح څو ځله کېږي؟",
+            "en": "How many times is the head wiped?"
+          },
+          "correct": "o1",
+          "options": [
+            { "id": "o1", "label": { "ps": "یو ځل", "en": "Once" } },
+            { "id": "o2", "label": { "ps": "دوه ځله", "en": "Twice" } },
+            { "id": "o3", "label": { "ps": "درې ځله", "en": "Three times" } },
+            { "id": "o4", "label": { "ps": "څلور ځله", "en": "Four times" } }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lesson_wudu_order",
+      "order": 3,
+      "xpReward": 30,
+      "title": { "ps": "د اودس ترتیب", "en": "The order of Wudu" },
+      "subtitle": { "ps": "قدم په قدم", "en": "Step by step" },
+      "steps": [
+        {
+          "id": "s1",
+          "type": "info",
+          "prompt": { "ps": "په کوم ترتیب؟", "en": "In what order?" },
+          "body": {
+            "ps": "لومړی لاسونه تر پړقو پورې، بیا خوله (مضمضه)، بیا پزه (استنشاق)، بیا مخ، بیا لاسونه تر څنګلو، بیا د سر مسح، او په پای کې پښې. هر پرېمینځل درې ځله کېږي.",
+            "en": "First the hands up to the wrists, then rinsing the mouth, then the nose, then the face, then the arms to the elbows, then wiping the head, and finally the feet. Each washing is done three times."
+          }
+        },
+        {
+          "id": "s2",
+          "type": "reorder",
+          "prompt": {
+            "ps": "د اودس لومړني څلور قدمونه په سم ترتیب کېږده",
+            "en": "Put the first four steps of Wudu in the right order"
+          },
+          "correctOrder": ["t1", "t2", "t3", "t4"],
+          "tokens": [
+            { "id": "t1", "label": { "ps": "لاسونه", "en": "Hands" } },
+            { "id": "t2", "label": { "ps": "خوله", "en": "Mouth" } },
+            { "id": "t3", "label": { "ps": "پزه", "en": "Nose" } },
+            { "id": "t4", "label": { "ps": "مخ", "en": "Face" } }
+          ]
+        },
+        {
+          "id": "s3",
+          "type": "mcq",
+          "prompt": {
+            "ps": "د مخ له پرېمینځلو وروسته څه کېږي؟",
+            "en": "What comes after washing the face?"
+          },
+          "correct": "o2",
+          "options": [
+            { "id": "o1", "label": { "ps": "پښې پرېمینځل", "en": "Washing the feet" } },
+            { "id": "o2", "label": { "ps": "لاسونه تر څنګلو پرېمینځل", "en": "Washing the arms to the elbows" } },
+            { "id": "o3", "label": { "ps": "د سر مسح", "en": "Wiping the head" } },
+            { "id": "o4", "label": { "ps": "د غوږونو مسح", "en": "Wiping the ears" } }
+          ]
+        },
+        {
+          "id": "s4",
+          "type": "reorder",
+          "prompt": {
+            "ps": "د اودس وروستي درې قدمونه په سم ترتیب کېږده",
+            "en": "Put the last three steps of Wudu in the right order"
+          },
+          "correctOrder": ["t1", "t2", "t3"],
+          "tokens": [
+            { "id": "t1", "label": { "ps": "لاسونه تر څنګلو", "en": "Arms to the elbows" } },
+            { "id": "t2", "label": { "ps": "د سر مسح", "en": "Wiping the head" } },
+            { "id": "t3", "label": { "ps": "پښې", "en": "The feet" } }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lesson_wudu_dua",
+      "order": 4,
+      "xpReward": 35,
+      "title": { "ps": "د اودس دعا", "en": "The du'a after Wudu" },
+      "subtitle": { "ps": "له اودس وروسته", "en": "Said when Wudu is complete" },
+      "steps": [
+        {
+          "id": "s1",
+          "type": "info",
+          "prompt": { "ps": "له اودس وروسته دعا", "en": "The du'a after Wudu" },
+          "body": {
+            "ps": "کله چې اودس بشپړ شي، دا شهادت ویل کېږي:",
+            "en": "When the Wudu is complete, this testimony is recited:"
+          },
+          "recitation": {
+            "arabic": "أَشْهَدُ أَنْ لَا إِلٰهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ، وَأَشْهَدُ أَنَّ مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ",
+            "transliteration": {
+              "ps": "اَشهَدُ اَن لا اِلٰهَ اِلَّا الله وَحدَهُ لا شَريكَ لَه، وَ اَشهَدُ اَنَّ مُحَمَّدًا عَبدُهُ وَ رَسولُه",
+              "en": "Ash-hadu an la ilaha illallahu wahdahu la sharika lah, wa ash-hadu anna Muhammadan 'abduhu wa rasuluh"
+            },
+            "translation": {
+              "ps": "زه ګواهي ورکوم چې له الله پرته بل معبود نشته، یوازې دی دی، هیڅ شریک نه لري، او ګواهي ورکوم چې محمد د هغه بنده او رسول دی.",
+              "en": "I bear witness that there is no god but Allah alone, with no partner, and I bear witness that Muhammad is His servant and His messenger."
+            },
+            "audio": "assets/audio/wudu_dua.mp3"
+          }
+        },
+        {
+          "id": "s2",
+          "type": "reorder",
+          "prompt": {
+            "ps": "د دعا لومړۍ برخه په سم ترتیب کېږده",
+            "en": "Put the first part of the du'a in the right order"
+          },
+          "translation": {
+            "ps": "زه ګواهي ورکوم چې له الله پرته بل معبود نشته",
+            "en": "I bear witness that there is no god but Allah"
+          },
+          "correctOrder": ["t1", "t2", "t3", "t4", "t5"],
+          "tokens": [
+            { "id": "t1", "label": "أَشْهَدُ" },
+            { "id": "t2", "label": "أَنْ" },
+            { "id": "t3", "label": "لَا إِلٰهَ" },
+            { "id": "t4", "label": "إِلَّا" },
+            { "id": "t5", "label": "اللهُ" }
+          ]
+        },
+        {
+          "id": "s3",
+          "type": "mcq",
+          "prompt": {
+            "ps": "«وَحْدَهُ لَا شَرِيكَ لَهُ» څه معنا لري؟",
+            "en": "What does \"wahdahu la sharika lah\" mean?"
+          },
+          "correct": "o3",
+          "options": [
+            { "id": "o1", "label": { "ps": "الله لوی دی", "en": "Allah is great" } },
+            { "id": "o2", "label": { "ps": "الله بخښونکی دی", "en": "Allah is forgiving" } },
+            { "id": "o3", "label": { "ps": "یوازې دی دی، شریک نه لري", "en": "He is alone, with no partner" } },
+            { "id": "o4", "label": { "ps": "الله پوهېږي", "en": "Allah knows" } }
+          ]
+        },
+        {
+          "id": "s4",
+          "type": "match",
+          "prompt": {
+            "ps": "هره عربي کلمه له خپلې معنا سره ونښلوه",
+            "en": "Match each Arabic word with its meaning"
+          },
+          "pairs": [
+            {
+              "id": "p1",
+              "leftArabic": "أَشْهَدُ",
+              "right": { "ps": "زه ګواهي ورکوم", "en": "I bear witness" }
+            },
+            {
+              "id": "p2",
+              "leftArabic": "عَبْدُهُ",
+              "right": { "ps": "د هغه بنده", "en": "His servant" }
+            },
+            {
+              "id": "p3",
+              "leftArabic": "رَسُولُهُ",
+              "right": { "ps": "د هغه رسول", "en": "His messenger" }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
