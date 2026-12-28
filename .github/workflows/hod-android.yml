@@ -1,0 +1,220 @@
+name: Hod Android
+
+# Tests, lints and compresses the Kotlin app in /hod into a signed APK, then
+# runs that exact APK on Android emulators. The APK is attached to the run as
+# the artifact `hod-apk`.
+on:
+  push:
+    paths:
+      - 'hod/**'
+      - '.github/workflows/hod-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hod-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: hod
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # Grows with every run, so each APK installs over the one before it.
+      HOD_BUILD_NUMBER: ${{ github.run_number }}
+      # Optional. Without these the APK carries the shared sideloading key.
+      HOD_KEYSTORE_BASE64: ${{ secrets.HOD_KEYSTORE_BASE64 }}
+      HOD_KEYSTORE_PASSWORD: ${{ secrets.HOD_KEYSTORE_PASSWORD }}
+      HOD_KEY_ALIAS: ${{ secrets.HOD_KEY_ALIAS }}
+      HOD_KEY_PASSWORD: ${{ secrets.HOD_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Also checks the Gradle wrapper against Gradle's published checksums.
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Install the Android platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0" > /dev/null
+
+      - name: Test and lint
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug --continue
+
+      - name: Use the private signing key
+        if: env.HOD_KEYSTORE_BASE64 != ''
+        run: |
+          echo "$HOD_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hod.keystore"
+          echo "HOD_KEYSTORE_FILE=$RUNNER_TEMP/hod.keystore" >> "$GITHUB_ENV"
+
+      - name: Build the compressed APK
+        run: ./gradlew :app:assembleRelease
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/hod.keystore"
+
+      - name: Verify and name the APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/hod-1.0.${HOD_BUILD_NUMBER}.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/*.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging dist/*.apk | head -n 5
+          sha256sum dist/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -l dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hod-apk
+          path: hod/dist/*.apk
+          if-no-files-found: error
+
+      # Needed to read a crash report from the compressed build.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hod-mapping
+          path: hod/app/build/outputs/mapping/release/mapping.txt
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: hod-reports
+          path: |
+            hod/app/build/shots
+            hod/app/build/reports
+
+  device:
+    name: Run on Android (API ${{ matrix.api }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 29, target: google_apis, gpu: swiftshader_indirect }
+          # The emulator's old OpenGL layer kills the whole Android 16 emulator while the Today
+          # page first draws (12 of 12 fresh boots, with and without the glass effects; the app
+          # logs no error). Through ANGLE, which newer phones use too, it held 10 times out of 10.
+          - { api: 36, target: google_apis, gpu: swangle_indirect }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: hod-apk
+          path: apk
+
+      - name: Enable hardware acceleration
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none
+          script: python3 hod/ci/smoke.py apk/*.apk shots
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: hod-device-api${{ matrix.api }}
+          path: shots
+
+  # The version people already have on their phones, built from its own commit.
+  previous:
+    name: Build the first version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HOD_BUILD_NUMBER: '5'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 2794d01c848110ccd1dcb80b0418eeb1ee2713f9
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0" > /dev/null
+          ./gradlew :app:assembleRelease
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hod-previous
+          path: hod/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  upgrade:
+    name: Update, speed and next goal (API 34)
+    needs: [build, previous]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: hod-apk
+          path: apk
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: hod-previous
+          path: previous
+
+      - name: Enable hardware acceleration
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Update the app and compare
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 hod/ci/upgrade.py previous/app-release.apk apk/*.apk shots
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: hod-device-upgrade
+          path: shots

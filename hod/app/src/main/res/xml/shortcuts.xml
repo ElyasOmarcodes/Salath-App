@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_sos"
+        android:shortcutId="sos"
+        android:shortcutShortLabel="@string/shortcut_sos">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="hod://sos/0"
+            android:targetClass="app.hod.MainActivity"
+            android:targetPackage="app.hod" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_new"
+        android:shortcutId="new"
+        android:shortcutShortLabel="@string/shortcut_new">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="hod://new"
+            android:targetClass="app.hod.MainActivity"
+            android:targetPackage="app.hod" />
+    </shortcut>
+</shortcuts>

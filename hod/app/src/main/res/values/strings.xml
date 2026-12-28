@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what the system itself displays. Everything else lives in core/Strings.kt. -->
+<resources>
+    <string name="app_name">هوډ</string>
+    <string name="widget_counter">د ورځو شمېرونکی</string>
+    <string name="widget_counter_about">ستا د ورځو شمېر په یوه کړۍ کې</string>
+    <string name="widget_live">ژوندی ساعت</string>
+    <string name="widget_live_about">ورځې، ساعتونه او ثانیې ژوندۍ حرکت کوي</string>
+    <string name="widget_courage">د زړورتیا خبره</string>
+    <string name="widget_courage_about">هر څو ساعته نوې خبره؛ په ګوته یې بدله کړه</string>
+    <string name="widget_today">نننی لېست</string>
+    <string name="widget_today_about">کارونه له کور پاڼې په نښه کړه</string>
+    <string name="widget_journey">د مزل نقشه</string>
+    <string name="widget_journey_about">له لومړۍ ورځې تر پایه هره ورځ یو مربع</string>
+    <string name="widget_rings">د ورځې کړۍ</string>
+    <string name="widget_rings_about">د ټولو عادتونو نننی پرمختګ</string>
+    <string name="widget_week">اوونۍ</string>
+    <string name="widget_week_about">د اوونۍ اوه ورځې او د «وشو» تڼۍ</string>
+    <string name="widget_pill">کوچنی ساعت</string>
+    <string name="widget_pill_about">کوچنی، خو تل ژوندی</string>
+    <string name="shortcut_new">نوی عادت</string>
+    <string name="shortcut_sos">بېړنۍ مرسته</string>
+</resources>
