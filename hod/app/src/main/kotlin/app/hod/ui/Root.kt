@@ -80,12 +80,12 @@ private fun Main(model: AppModel, settings: Settings, all: List<HabitState>, bad
     val states = remember(all) { all.filterNot { it.habit.archived } }
     val s = Hod.s
     val way = if (s.rtl) -1 else 1
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val saved = rememberSaveable { mutableIntStateOf(0) }
+    // Coming back from a link, the tab left behind should not be built only to be replaced.
+    var tab by remember(saved) { saved.apply { model.link.value?.let { intValue = tabOf(it) } } }
     fun open(route: String) = nav.navigate(route) { launchSingleTop = true }
 
     val link by model.link.collectAsStateWithLifecycle()
-    // Coming back from a link, the tab left behind should not be built only to be replaced.
-    remember { model.link.value?.let { tab = tabOf(it) } }
     LaunchedEffect(link) {
         link?.let {
             tab = tabOf(it)
