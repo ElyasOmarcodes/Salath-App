@@ -148,6 +148,19 @@ class StageShotsTest : Shots() {
         scroll(1); shot("13-detail-met-2")
     }
 
+    @Test fun inEnglish() {
+        start(light.copy(lang = Lang.EN, shamsi = false, currency = "$", name = "Ahmad"), celebrate = true, met = true); shot("42-en-goal")
+        scroll(1); tapText(s.decideLater)
+        // The other habits have a milestone each to show.
+        while (compose.onAllNodes(hasText(s.goOn)).fetchSemanticsNodes().isNotEmpty()) tapText(s.goOn)
+        shot("43-en-today-next")
+        assertEquals("the question waits on the first page", 1, compose.onAllNodes(hasText(s.otherWays)).fetchSemanticsNodes().size)
+        model.link.value = android.net.Uri.parse("hod://next/1"); settle(); shot("44-en-next")
+        model.link.value = android.net.Uri.parse("hod://stages/1"); settle(); shot("45-en-mountain")
+        model.link.value = android.net.Uri.parse("hod://widgets"); settle(); shot("46-en-widgets")
+        model.link.value = android.net.Uri.parse("hod://settings"); settle(); scroll(2); shot("47-en-settings")
+    }
+
     @Test fun theMountainAtNight() {
         start(dark)
         model.link.value = android.net.Uri.parse("hod://stages/1"); settle(); shot("29-mountain")

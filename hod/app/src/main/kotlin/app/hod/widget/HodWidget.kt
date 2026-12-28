@@ -130,6 +130,8 @@ object Widgets {
         return true
     }
 
+    /** One at a time: a slow picture for an old size must never land on top of the one for the new size. */
+    @Synchronized
     fun update(context: Context, id: Int, kind: WidgetKind, data: WidgetData, changedOnly: Boolean = false) {
         val manager = AppWidgetManager.getInstance(context) ?: return
         val config = WidgetStore(context).get(id)
