@@ -66,11 +66,17 @@ def bench():
         cold.append(int(m.group(1)) if m else -1)
         time.sleep(3)
     w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
-    page = nodes()
-    bar = {t: max((bounds(n) for n in page if t in label(n)), key=lambda b: b[1], default=None) for t in TABS}
-    card = next((bounds(n) for n in page if HABIT in label(n)), None)
+    bar, card = {t: None for t in TABS}, None
+    for _ in range(6):  # The running seconds can keep the page from being read at the first try.
+        page = nodes()
+        bar = {t: max((bounds(n) for n in page if t in label(n)), key=lambda b: b[1], default=None) for t in TABS}
+        card = next((bounds(n) for n in page if HABIT in label(n)), None)
+        if None not in bar.values() and card:
+            break
+        time.sleep(2)
     if None in bar.values() or card is None:
         ok("the first page can be measured", False, str(bar))
+        shot("unmeasured")
         return {}
 
     def press(b):
@@ -173,6 +179,7 @@ shot("30-habit")
 sh("settings put global auto_time 0")
 goal = 90
 sh(f"date @{int(sh('date +%s')) + goal * 86400 + 600}")
+time.sleep(5)
 until("the goal is announced", lambda: notified("milestones"), 60)
 sh("cmd statusbar expand-notifications")
 time.sleep(2)

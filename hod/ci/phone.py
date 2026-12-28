@@ -113,6 +113,9 @@ def wake(apk):
     time.sleep(3)
     adb("wait-for-device")
     sh("settings put global window_animation_scale 1")
+    # A software-drawn phone is slow enough for Android's own parts to be called unresponsive.
+    # Those dialogs would cover the app; if it is the app itself, the log still tells.
+    sh("settings put global hide_error_dialogs 1")
     adb("install", "-r", apk, check=True, timeout=300)
     if api >= 33:
         sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
