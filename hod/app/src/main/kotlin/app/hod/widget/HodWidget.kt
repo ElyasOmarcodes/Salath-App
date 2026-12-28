@@ -242,10 +242,7 @@ object Widgets {
             context, kind, config, data, kind.previewW.toFloat(), kind.previewH.toFloat(),
             context.resources.displayMetrics.density, radius(context), isDark(context.resources), stillClock = true,
         )
-        val preview = RemoteViews(context.packageName, R.layout.widget).apply {
-            setImageViewBitmap(R.id.image, picture.bitmap)
-            (zoneIds + R.id.clock).forEach { setViewVisibility(it, View.GONE) }
-        }
+        val preview = RemoteViews(context.packageName, R.layout.widget_preview).apply { setImageViewBitmap(R.id.image, picture.bitmap) }
         val extras = Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview) }
         return manager.requestPinAppWidget(component(context, kind), extras, done)
     }
