@@ -1,0 +1,170 @@
+package app.hod.ui.screens
+
+import android.widget.Toast
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.hod.R
+import app.hod.core.habitIcon
+import app.hod.data.Settings
+import app.hod.domain.HabitState
+import app.hod.domain.Palette
+import app.hod.ui.components.Card
+import app.hod.ui.components.Cell
+import app.hod.ui.components.Chip
+import app.hod.ui.components.Gap
+import app.hod.ui.components.Glyph
+import app.hod.ui.components.Group
+import app.hod.ui.components.Page
+import app.hod.ui.components.block
+import app.hod.ui.components.rememberSeconds
+import app.hod.ui.glass.CardShape
+import app.hod.ui.glass.tap
+import app.hod.ui.theme.Hod
+import app.hod.ui.theme.Txt
+import app.hod.ui.theme.Type
+import app.hod.widget.WidgetConfig
+import app.hod.widget.WidgetData
+import app.hod.widget.WidgetKind
+import app.hod.widget.WidgetPainter
+import app.hod.widget.WidgetStyle
+import app.hod.widget.Widgets
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable
+fun WidgetGallery(states: List<HabitState>, settings: Settings, problems: Int, bottom: Dp, open: (String) -> Unit) {
+    val s = Hod.s
+    val context = LocalContext.current
+    var habitId by rememberSaveable { mutableLongStateOf(0L) }
+    var style by rememberSaveable { mutableStateOf<WidgetStyle?>(null) }
+
+    Page(s.widgets, bottom = bottom, glow = Triple(Color(0xFF3D9BFF), Color(0xFFC46BFF), Color(0xFF22BFA6))) {
+        block("always") {
+            Group(rows = listOf {
+                Cell(
+                    s.always, if (problems == 0) R.drawable.ic_shield_check else R.drawable.ic_battery_warning, Palette.hue(if (problems == 0) 4 else 6),
+                    subtitle = if (problems == 0) s.alwaysOk else s.alwaysFix(problems), chevron = true, onClick = { open("always") },
+                )
+            })
+        }
+        block("options", top = 14.dp) { WidgetOptions(states, habitId, style, { habitId = it }) { style = it } }
+        WidgetKind.entries.forEach { kind ->
+            block(kind.name, top = 16.dp) {
+                Card(padding = 0.dp) {
+                    Column {
+                        WidgetStage(kind, WidgetConfig(habitId, style), states, settings)
+                        Row(Modifier.padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Txt(kind.title(s), Type.head)
+                                Txt("${kind.about(s)} • ${s.num(kind.wCells)}×${s.num(kind.hCells)}", Type.note, color = Hod.colors.soft)
+                            }
+                            Box(
+                                Modifier.padding(start = 10.dp).tap(scale = 0.92f, label = s.addToHome) {
+                                    if (!Widgets.pin(context, kind, WidgetConfig(habitId, style))) Toast.makeText(context, s.pinUnsupported, Toast.LENGTH_LONG).show()
+                                }.size(44.dp).background(Hod.colors.accent, CircleShape), Alignment.Center,
+                            ) { Glyph(R.drawable.ib_plus, 19.dp, Color.White, label = s.addToHome) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Which habit and which look; shared by the gallery and the launcher's own configuration screen. */
+@Composable
+fun WidgetOptions(states: List<HabitState>, habitId: Long, style: WidgetStyle?, onHabit: (Long) -> Unit, onStyle: (WidgetStyle?) -> Unit) {
+    val s = Hod.s
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        if (states.isNotEmpty()) {
+            val chosen = states.firstOrNull { it.habit.id == habitId }?.habit?.id ?: states.firstOrNull { it.isQuit }?.habit?.id ?: states.first().habit.id
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                states.forEach { x -> Chip(x.habit.name, chosen == x.habit.id, color = Color(Palette.hue(x.habit.color).bottom)) { onHabit(x.habit.id) } }
+            }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            val all = listOf(null to s.auto, WidgetStyle.VIVID to s.vivid, WidgetStyle.GLASS to s.clear, WidgetStyle.LIGHT to s.light, WidgetStyle.DARK to s.dark)
+            all.forEach { (k, name) -> Chip(name, style == k) { onStyle(k) } }
+        }
+    }
+}
+
+/** The real painter's output on a piece of wallpaper, seconds and all. */
+@Composable
+fun WidgetStage(kind: WidgetKind, config: WidgetConfig, states: List<HabitState>, settings: Settings) {
+    val shownH = if (kind.hCells >= 3) 250.dp else if (kind.hCells == 1) 86.dp else 158.dp
+    Box(Modifier.fillMaxWidth().clip(CardShape).drawBehind { wallpaper(kind.ordinal) }.padding(vertical = 26.dp), Alignment.Center) {
+        val now = if (kind == WidgetKind.LIVE || kind == WidgetKind.PILL) rememberSeconds() / 1000 * 1000 else states.firstOrNull()?.now ?: 0L
+        WidgetPicture(kind, config, states, settings, now, Modifier.padding(horizontal = 16.dp).height(shownH))
+    }
+}
+
+@Composable
+private fun WidgetPicture(kind: WidgetKind, config: WidgetConfig, states: List<HabitState>, settings: Settings, now: Long, modifier: Modifier) {
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    val dark = Hod.colors.dark
+    val data = remember(states, settings, now) { Widgets.data(states.map { it.copy(now = maxOf(now, it.now)) }, settings, now) }
+    val image by produceState<ImageBitmap?>(null, kind, config, data, dark) { value = paint(context, kind, config, data, density, dark) }
+    val shape = kind.previewW.dp
+    Box(modifier.widthIn(max = shape), Alignment.Center) {
+        image?.let { Image(it, kind.title(Hod.s), contentScale = ContentScale.Fit) } ?: Box(Modifier.size(shape, kind.previewH.dp))
+    }
+}
+
+private suspend fun paint(context: android.content.Context, kind: WidgetKind, config: WidgetConfig, data: WidgetData, density: Float, dark: Boolean) =
+    withContext(Dispatchers.Default) {
+        WidgetPainter.paint(context, kind, config, data, kind.previewW.toFloat(), kind.previewH.toFloat(), density, 24f, dark, stillClock = true).bitmap.asImageBitmap()
+    }
+
+/** Dusk over soft hills, a different hour for every widget. */
+private fun DrawScope.wallpaper(seed: Int) {
+    val skies = listOf(
+        0xFF5B7FD9 to 0xFFF2B8A0, 0xFF2E3A6E to 0xFFB98BC9, 0xFF3F8FA8 to 0xFFF6DDA8, 0xFF7A6BD8 to 0xFFF7C1C9,
+        0xFF2F5F7F to 0xFF9ED2C6, 0xFF8A5FA8 to 0xFFFFC59A, 0xFF4A6FA5 to 0xFFD9E3F0, 0xFF22304F to 0xFF6E8FC9,
+    )
+    val (a, b) = skies[seed % skies.size]
+    drawRect(Brush.verticalGradient(listOf(Color(a), Color(b))))
+    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), Offset(size.width * 0.78f, size.height * 0.30f), size.width * 0.32f), size.width * 0.32f, Offset(size.width * 0.78f, size.height * 0.30f))
+    for (i in 0..2) {
+        val r = size.width * (0.75f + i * 0.12f)
+        drawCircle(Color(a).copy(alpha = 0.25f + i * 0.13f), r, Offset(size.width * (0.12f + 0.42f * i), size.height * (0.62f + 0.12f * i) + r))
+    }
+}

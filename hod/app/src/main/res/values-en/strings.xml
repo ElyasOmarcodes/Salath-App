@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what the system itself displays. Everything else lives in core/Strings.kt. -->
+<resources>
+    <string name="app_name">Hod</string>
+    <string name="widget_counter">Day counter</string>
+    <string name="widget_counter_about">Your day count inside a ring</string>
+    <string name="widget_live">Live clock</string>
+    <string name="widget_live_about">Days, hours and seconds, ticking live</string>
+    <string name="widget_courage">Words of courage</string>
+    <string name="widget_courage_about">A new line every few hours; tap to change</string>
+    <string name="widget_today">Today\'s list</string>
+    <string name="widget_today_about">Check things off from the home screen</string>
+    <string name="widget_journey">Journey map</string>
+    <string name="widget_journey_about">Every day from start to finish, one square each</string>
+    <string name="widget_rings">Daily rings</string>
+    <string name="widget_rings_about">Today\'s progress across your habits</string>
+    <string name="widget_week">Week</string>
+    <string name="widget_week_about">Seven days and a done button</string>
+    <string name="widget_pill">Mini clock</string>
+    <string name="widget_pill_about">Small, but always alive</string>
+    <string name="shortcut_new">New habit</string>
+    <string name="shortcut_sos">Urge help</string>
+</resources>
