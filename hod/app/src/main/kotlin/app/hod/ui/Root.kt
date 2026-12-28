@@ -134,7 +134,9 @@ private fun Main(model: AppModel, settings: Settings, all: List<HabitState>, bad
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val fresh = badges.firstOrNull { !it.seen }
     val owner = fresh?.let { b -> states.firstOrNull { it.habit.id == b.habitId } }
-    val feast = fresh != null && owner != null && route != null && !route.startsWith("sos") && !route.startsWith("edit") && !route.startsWith("next")
+    // A badge can be news before the count on the screen has caught up with it; the count has to come first,
+    // because only it can tell a milestone from a goal that was met.
+    val feast = fresh != null && owner != null && owner.reached >= fresh.days && route != null && !route.startsWith("sos") && !route.startsWith("edit") && !route.startsWith("next")
     // A celebration covers everything, for a screen reader too.
     Box(Modifier.fillMaxSize().then(if (feast) Modifier.clearAndSetSemantics { } else Modifier)) {
         CompositionLocalProvider(LocalShown provides !hidden) {

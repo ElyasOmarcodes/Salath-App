@@ -90,11 +90,12 @@ def bench():
                 time.sleep(0.9)
 
     def pages():
+        # Slow enough that "back" never comes before the page and closes the app instead.
         for _ in range(4):
             press(card)
-            time.sleep(1.2)
+            time.sleep(2.5)
             sh("input keyevent KEYCODE_BACK")
-            time.sleep(1.2)
+            time.sleep(2)
 
     result = {"cold start ms": sorted(cold)[1]}
     for name, action in (("rest", lambda: time.sleep(8)), ("scroll", scroll), ("tabs", tabs), ("open and close", pages)):
@@ -135,9 +136,7 @@ def resize():
     time.sleep(2)
     b = widget_bounds()
     shot("63-small-widget")
-    print("INFO widget before", a, "after", b)
-    if b:
-        print("INFO sizes given:", re.findall(r"appWidgetM\w+=\d+", sh("dumpsys appwidget"))[:8])
+    ok("the widget can be made much smaller by hand", b is not None and (b[2] - b[0]) < 0.7 * (a[2] - a[0]) and (b[3] - b[1]) < 0.7 * (a[3] - a[1]), f"{a} -> {b}")
 
 
 api = wake(OLD)

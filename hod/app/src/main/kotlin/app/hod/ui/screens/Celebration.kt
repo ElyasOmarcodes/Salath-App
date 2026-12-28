@@ -24,7 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -70,8 +73,10 @@ fun Celebration(x: HabitState, days: Int, others: Int, onGoal: (Int) -> Unit, on
     val pop = remember { Animatable(0.6f) }
     val show = remember { Animatable(0f) }
     val gold = Color(0xFFFFD27A)
-    // Asked for once and then kept, so that the page does not change while an answer is on its way.
-    val goal = remember { x.choosing }
+    // Once the question is asked it stays, so that the page does not change while the answer is on its way.
+    var asked by remember { mutableStateOf(x.choosing) }
+    if (x.choosing) asked = true
+    val goal = asked
     val share = { shareImage(context, WidgetPainter.poster(context, x, days, s)) }
     LaunchedEffect(Unit) { haptics.success(); show.animateTo(1f) }
     LaunchedEffect(Unit) { pop.animateTo(1f, spring(0.48f, 170f)) }

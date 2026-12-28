@@ -27,6 +27,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.shadow.Shadow as SoftShadow
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
@@ -38,6 +41,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
@@ -52,6 +57,7 @@ import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.RoundedRectangle
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -251,13 +257,33 @@ fun DrawScope.aurora(a: Color, b: Color, c: Color, strength: Float) {
  * A vivid card: a hue with light pooling at the top and depth at the bottom.
  *
  * It fills its shape instead of cutting it out of a rectangle: clipping to a
- * smooth corner costs the GPU a mask in every frame.
+ * smooth corner costs the GPU a mask in every frame. A large card is painted into
+ * a texture once and laid down from there, so that neither scrolling nor the
+ * seconds running on it paint three gradients again.
  */
 fun Modifier.vivid(top: Color, bottom: Color, shape: Shape = CardShape): Modifier = drawWithCache {
     val outline = shape.createOutline(size, layoutDirection, this)
     val coats = vividCoats(top, bottom, size, layoutDirection)
     val edge = Rim(shape, dark = true, tinted = true)
-    onDrawWithContent {
+    if (Build.VERSION.SDK_INT >= 29 && size.minDimension >= 88.dp.toPx()) {
+        // The light on the edge reaches a little beyond it.
+        val room = 2.dp.roundToPx()
+        val whole = IntSize(size.width.roundToInt() + 2 * room, size.height.roundToInt() + 2 * room)
+        val card = obtainGraphicsLayer().apply {
+            compositingStrategy = CompositingStrategy.Offscreen
+            topLeft = IntOffset(-room, -room)
+            record(size = whole) {
+                inset(room.toFloat()) {
+                    coats.forEach { drawOutline(outline, it) }
+                    edge.draw(this)
+                }
+            }
+        }
+        onDrawWithContent {
+            drawLayer(card)
+            drawContent()
+        }
+    } else onDrawWithContent {
         coats.forEach { drawOutline(outline, it) }
         drawContent()
         edge.draw(this)

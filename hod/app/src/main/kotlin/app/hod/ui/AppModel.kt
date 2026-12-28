@@ -29,9 +29,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     // Once a minute is enough here: anything that shows seconds counts them itself.
     private val minutes = flow {
         while (true) {
-            val now = System.currentTimeMillis()
-            emit(now)
-            delay(60_000 - now % 60_000)
+            emit(Unit)
+            delay(60_000 - System.currentTimeMillis() % 60_000)
         }
     }
 

@@ -24,10 +24,10 @@ class Repo(private val db: HodDb, private val clock: () -> Long = System::curren
     /** Called after every change so widgets, alarms and the live notification follow. */
     var onChange: () -> Unit = {}
 
-    /** [ticks] re-evaluates the states as time passes; each value is an epoch milli. */
-    fun states(ticks: Flow<Long>): Flow<List<HabitState>> =
-        combine(dao.habits(), dao.entries(), combine(dao.attempts(), dao.stages(), ::Pair), dao.wins(), ticks) { habits, entries, (attempts, stages), wins, now ->
-            build(habits, entries, attempts, wins, stages, now)
+    /** Worked out anew, for the present moment, at every change and at each of the [ticks]. */
+    fun states(ticks: Flow<Unit>): Flow<List<HabitState>> =
+        combine(dao.habits(), dao.entries(), combine(dao.attempts(), dao.stages(), ::Pair), dao.wins(), ticks) { habits, entries, (attempts, stages), wins, _ ->
+            build(habits, entries, attempts, wins, stages, clock())
         }
 
     val badges: Flow<List<Badge>> = dao.badges()
