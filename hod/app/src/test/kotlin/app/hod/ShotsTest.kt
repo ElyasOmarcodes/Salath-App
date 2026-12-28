@@ -23,6 +23,7 @@ import app.hod.data.Settings
 import app.hod.data.ThemeMode
 import app.hod.domain.Badge
 import app.hod.domain.DAY_MS
+import app.hod.domain.Milestones
 import app.hod.domain.Reward
 import app.hod.ui.AppModel
 import app.hod.ui.Root
@@ -138,7 +139,8 @@ class StageShotsTest : Shots() {
         val met = Demo(System.currentTimeMillis(), light).met
         fun life(late: Long) = Backup(
             met.habits.filter { it.id == 1L }.map { it.copy(startAt = it.startAt + late) }, emptyList(), met.attempts, emptyList(),
-            listOf(Badge(1, 90, System.currentTimeMillis())), met.stages,
+            // Everything before has been celebrated, or the app's own tick would find it and do so now.
+            Milestones.reached(89, 90).map { Badge(1, it, 0, seen = true) } + Badge(1, 90, System.currentTimeMillis()), met.stages,
         )
         app.prefs.update { light }
         s = Strings(light)
@@ -147,6 +149,8 @@ class StageShotsTest : Shots() {
         compose.mainClock.autoAdvance = false
         compose.setContent { Root(model) }
         settle()
+        // Long enough for the tick that follows every change.
+        Thread.sleep(700); settle()
         assertEquals("nothing to celebrate at 89 days", 0, compose.onAllNodes(hasText(s.celebrate) or hasText(s.stageTitle)).fetchSemanticsNodes().size)
         runBlocking { app.repo.import(life(0)) }
         settle(); settle()
