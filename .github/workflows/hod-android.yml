@@ -104,8 +104,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 29, target: google_apis }
-          - { api: 36, target: google_apis }
+          - { api: 29, target: google_apis, gpu: swiftshader_indirect }
+          # The emulator's old OpenGL layer kills the whole Android 16 emulator while the Today
+          # page first draws (12 of 12 fresh boots, with and without the glass effects; the app
+          # logs no error). Through ANGLE, which newer phones use too, it held 10 times out of 10.
+          - { api: 36, target: google_apis, gpu: swangle_indirect }
     steps:
       - uses: actions/checkout@v7
 
@@ -131,7 +134,7 @@ jobs:
           ram-size: 4096M
           disk-size: 4096M
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none
           script: python3 hod/ci/smoke.py apk/*.apk shots
 
       - uses: actions/upload-artifact@v7

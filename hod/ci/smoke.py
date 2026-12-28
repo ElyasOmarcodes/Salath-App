@@ -35,12 +35,19 @@ def ok(name, passed, detail=""):
         failures.append(name)
 
 
+def still_there():
+    """A dead emulator answers every question with nothing, which must not read as a broken app."""
+    if "yes" not in adb("shell", "echo yes"):
+        sys.exit("The emulator itself is gone; nothing after this point says anything about the app. See logcat.txt")
+
+
 def until(name, probe, seconds=25):
     end = time.time() + seconds
     while time.time() < end:
         if probe():
             return ok(name, True)
         time.sleep(1)
+    still_there()
     ok(name, False, "timed out")
 
 
@@ -115,6 +122,8 @@ if api >= 33:
     sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 sh(f"dumpsys deviceidle whitelist +{PKG}")
 adb("logcat", "-c")
+# Written as it happens, so it survives the emulator.
+live_log = subprocess.Popen(f"adb logcat -v time > '{OUT}/logcat.txt'", shell=True)
 
 # ---- first run
 start = sh(f"am start -W -n {PKG}/.MainActivity")
@@ -132,6 +141,7 @@ tap("دوام")
 shot("03-ready")
 tap("هوډ مې وکړ")
 time.sleep(3)
+still_there()
 shot("04-today")
 
 # ---- the heartbeat
@@ -215,9 +225,9 @@ until("service runs after boot", guard_alive)
 
 with open(f"{OUT}/alarms.txt", "w") as f:
     f.write(sh("dumpsys alarm"))
-log = adb("logcat", "-d", "-v", "time")
-with open(f"{OUT}/logcat.txt", "w") as f:
-    f.write(log)
+live_log.terminate()
+with open(f"{OUT}/logcat.txt", errors="replace") as f:
+    log = f.read()
 crashes = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or f"ANR in {PKG}" in l]
 ours = [l for l in log.splitlines() if re.search(rf"Process: {PKG}|ANR in {PKG}|Hod\s*\(|tick failed", l)]
 ok("no crash, no failed tick", not ours, "; ".join(ours[:4]))
