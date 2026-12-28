@@ -5,7 +5,7 @@
     android:initialLayout="@layout/widget_initial"
     android:minWidth="250dp"
     android:minHeight="40dp"
-    android:minResizeWidth="220dp"
+    android:minResizeWidth="40dp"
     android:minResizeHeight="40dp"
     android:previewImage="@drawable/preview_week"
     android:resizeMode="horizontal|vertical"

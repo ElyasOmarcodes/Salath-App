@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Process
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -14,14 +15,20 @@ import androidx.work.WorkerParameters
 import app.hod.HodApp
 import app.hod.data.Prefs
 import app.hod.data.Repo
+import app.hod.domain.Coach
 import app.hod.domain.HabitState
 import app.hod.domain.Milestones
+import app.hod.domain.Nudge
+import app.hod.domain.WeekGoal
+import app.hod.domain.weekIndex
 import app.hod.widget.Widgets
 import java.time.ZoneId
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -46,13 +53,24 @@ class Engine(
     private val mutex = Mutex()
     private var poke: Job? = null
 
-    /** Coalesces bursts of changes into one tick. */
+    /**
+     * Work that follows from using the app itself: on a thread of low priority, so
+     * that painting widgets never takes a frame away from the finger on the screen.
+     */
+    private val quiet = Executors.newSingleThreadExecutor { work ->
+        Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); work.run() }, "hod-quiet")
+    }.asCoroutineDispatcher()
+
+    /**
+     * Coalesces bursts of changes into one tick, once the animation that the change
+     * set off is over. Only widgets that would look different are painted.
+     */
     @Synchronized
-    fun poke() {
+    fun poke(after: Long = 350) {
         poke?.cancel()
-        poke = scope.launch {
-            delay(60)
-            withContext(NonCancellable) { tick() }
+        poke = scope.launch(quiet) {
+            delay(after)
+            withContext(NonCancellable) { tick(changedOnly = true) }
         }
     }
 
@@ -62,7 +80,7 @@ class Engine(
         }
     }
 
-    suspend fun tick() = mutex.withLock {
+    suspend fun tick(changedOnly: Boolean = false) = mutex.withLock {
         runCatching {
             val now = System.currentTimeMillis()
             val zone = ZoneId.systemDefault()
@@ -74,8 +92,9 @@ class Engine(
             if (settings.onboarded) handle(Planner.between(last, now, states, settings, zone), states, now)
             prefs.lastTick = now
             repo.recordBadges()
+            prefs.topDays = states.maxOfOrNull { it.reached } ?: 0
 
-            Widgets.updateAll(context, Widgets.data(states, settings, now))
+            Widgets.updateAll(context, Widgets.data(states, settings, now), changedOnly)
             arm(Planner.next(now, states, settings, zone))
             GuardService.sync(context, settings, states)
         }.onFailure { Log.e("Hod", "tick failed", it) }
@@ -94,6 +113,14 @@ class Engine(
             val x = byId[id] ?: return@forEach
             val days = turns.last().days
             if (days in Milestones.forGoal(x.goal)) notifier.milestone(x, days)
+            else if (x.record >= Coach.RECORD_FROM && turns.any { it.days == x.record + 1 }) notifier.record(x)
+        }
+        due.filterIsInstance<Due.Coach>().lastOrNull { fresh(it, 3.0) }?.let {
+            val nudge = Coach.pick(states)
+            val today = states.firstOrNull()?.today ?: return@let
+            // The week ends on Friday; only an open question about the next stage goes before its recap.
+            if (weekIndex(today) == 6 && nudge !is Nudge.Choose) notifier.week(WeekGoal.of(states, today))
+            else if (nudge != null) notifier.nudge(nudge)
         }
         due.filterIsInstance<Due.Courage>().lastOrNull { fresh(it, 3.0) }?.let { notifier.courage(it, states) }
         due.filterIsInstance<Due.Evening>().lastOrNull { fresh(it, 2.0) }?.let {

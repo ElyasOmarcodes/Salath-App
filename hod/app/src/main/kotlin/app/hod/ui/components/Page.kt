@@ -3,6 +3,7 @@ package app.hod.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -57,6 +61,10 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 val Gutter = 18.dp
+
+/** What scrolls out of sight stays ready for a while, and what comes next is built before it is needed. */
+@OptIn(ExperimentalFoundationApi::class)
+private val Window = LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 1f)
 private val BarHeight = 56.dp
 
 @Composable
@@ -83,12 +91,13 @@ fun BackButton(onClick: () -> Unit) =
  *
  * The content is recorded as the backdrop of everything that floats above it.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Page(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
-    state: LazyListState = rememberLazyListState(),
+    state: LazyListState = rememberLazyListState(Window),
     bottom: Dp = 24.dp,
     glow: Triple<Color, Color, Color>? = null,
     actions: @Composable RowScope.() -> Unit = {},
@@ -104,9 +113,13 @@ fun Page(
     val fold by animateFloatAsState(if (folded) 1f else 0f, tween(180), label = "fold")
     val (g1, g2, g3) = glow ?: Triple(Color(0xFF7C6CFF), Color(0xFFFF9D66), Color(0xFF3DBBD9))
 
-    Box(Modifier.fillMaxSize().background(c.page)) {
-        Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            Box(Modifier.fillMaxSize().background(c.page).drawBehind { aurora(g1, g2, g3, if (c.dark) 0.62f else 0.50f) })
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(c.page)) {
+            // Kept as a texture: scrolling moves the list over it without painting the light again.
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(0.94f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawBehind { aurora(g1, g2, g3, if (c.dark) 0.62f else 0.50f) },
+            )
             LazyColumn(
                 Modifier.fillMaxSize().align(Alignment.TopCenter),
                 state,
@@ -147,11 +160,11 @@ fun Page(
 }
 
 /** Centres page content and keeps it readable on tablets and foldables. */
-fun LazyListScope.block(key: Any? = null, top: Dp = 0.dp, content: @Composable () -> Unit) = item(key) {
+fun LazyListScope.block(key: Any? = null, top: Dp = 0.dp, content: @Composable () -> Unit) = item(key, contentType = key) {
     Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = Gutter).padding(top = top)) { content() }
 }
 
-fun LazyListScope.section(title: String, key: Any = title, trailing: @Composable () -> Unit = {}) = item(key) {
+fun LazyListScope.section(title: String, key: Any = title, trailing: @Composable () -> Unit = {}) = item(key, contentType = "section") {
     Row(
         Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = Gutter + 4.dp).padding(top = 22.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

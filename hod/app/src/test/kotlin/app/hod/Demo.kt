@@ -9,6 +9,7 @@ import app.hod.domain.Entry
 import app.hod.domain.Habit
 import app.hod.domain.HabitType
 import app.hod.domain.Progress
+import app.hod.domain.Stage
 import app.hod.domain.Templates
 import app.hod.domain.Win
 import app.hod.domain.epochDay
@@ -51,6 +52,13 @@ class Demo(val now: Long, settings: Settings) {
     val wins = List(7) { Win(it + 1L, 1, now - it * 40 * 3_600_000L) }
 
     val backup = Backup(habits, entries, attempts, wins, emptyList())
+    /** The same life later on: the first goal, ninety days, was met this morning after two shorter runs. */
+    val met = Backup(
+        habits.map { if (it.id == 1L) it.copy(startAt = now - 90 * DAY_MS - 5 * 3_600_000, goalDays = 90) else it }, entries,
+        listOf(Attempt(1, 1, now - 170 * DAY_MS, now - 142 * DAY_MS), Attempt(2, 1, now - 142 * DAY_MS, now - 90 * DAY_MS - 5 * 3_600_000)), wins, emptyList(),
+        listOf(Stage(1, 40, now - 50 * DAY_MS)),
+    )
+
     val states = habits.map { h -> Progress.of(h, entries, attempts, wins.count { it.habitId == h.id }, now, zone) }
 
     init { check(habits.take(2).all { it.type == HabitType.QUIT }) }

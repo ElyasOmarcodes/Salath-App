@@ -22,8 +22,11 @@ import app.hod.domain.HabitState
 import app.hod.domain.HabitType
 import app.hod.domain.Milestones
 import app.hod.domain.Mood
+import app.hod.domain.NextStage
+import app.hod.domain.Nudge
 import app.hod.domain.Palette
 import app.hod.domain.Quotes
+import app.hod.domain.WeekGoal
 import app.hod.widget.WidgetPainter
 
 class Notifier(private val context: Context, private val prefs: Prefs) {
@@ -77,6 +80,15 @@ class Notifier(private val context: Context, private val prefs: Prefs) {
     }
 
     fun cancel(habitId: Long) = manager.cancel("habit", habitId.toInt())
+    fun cancelStage(habitId: Long) = manager.cancel("milestone", habitId.toInt())
+
+    /** One tap to go on, one to look at the other ways. */
+    private fun NotificationCompat.Builder.askNext(x: HabitState) = apply {
+        val goal = NextStage.big(x.days)
+        setContentIntent(open("hod://next/${x.habit.id}"))
+        addAction(0, s.accept(goal), action(ActionReceiver.NEXT_STAGE, x.habit.id))
+        addAction(0, s.more, open("hod://next/${x.habit.id}"))
+    }
 
     fun reminder(x: HabitState) {
         val s = s
@@ -98,13 +110,55 @@ class Notifier(private val context: Context, private val prefs: Prefs) {
     fun milestone(x: HabitState, days: Int) {
         val s = s
         val picture = WidgetPainter.poster(context, x, days, s, 720)
-        val n = base(MILESTONES, s.milestoneTitle(days), s.celebrateBody(x.habit.name, days), Palette.hue(x.habit.color).light)
-            .setStyle(NotificationCompat.BigPictureStyle().bigPicture(picture).setSummaryText(s.celebrateBody(x.habit.name, days)))
+        val title = if (x.choosing) s.stageTitle else s.milestoneTitle(days)
+        val body = if (x.choosing) s.chooseBody(NextStage.big(x.days)) else s.celebrateBody(x.habit.name, days)
+        val b = base(MILESTONES, title, body, Palette.hue(x.habit.color).light)
+            .setStyle(NotificationCompat.BigPictureStyle().bigPicture(picture).setSummaryText(body))
             .setLargeIcon(picture)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open("hod://habit/${x.habit.id}"))
-            .build()
-        show("milestone", x.habit.id.toInt(), n)
+        if (x.choosing) b.askNext(x)
+        show("milestone", x.habit.id.toInt(), b.build())
+    }
+
+    fun record(x: HabitState) {
+        val s = s
+        val b = base(MILESTONES, s.newRecord, s.recordDone(x.habit.name, x.run), Palette.hue(x.habit.color).light)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(open("hod://habit/${x.habit.id}"))
+        show("milestone", x.habit.id.toInt(), b.build())
+    }
+
+    /** Replaces the question with its answer once the next stage was taken from the shade. */
+    fun stageBegun(x: HabitState) {
+        val b = base(MILESTONES, x.habit.name, s.accepted(x.goal, x.remaining), Palette.hue(x.habit.color).light)
+            .setOnlyAlertOnce(true).setTimeoutAfter(20_000).setContentIntent(open("hod://habit/${x.habit.id}"))
+        show("milestone", x.habit.id.toInt(), b.build())
+    }
+
+    fun nudge(n: Nudge) {
+        val s = s
+        val x = n.x
+        val name = x.habit.name
+        val (title, body) = when (n) {
+            is Nudge.Choose -> s.chooseTitle(name, x.goal) to s.chooseBody(NextStage.big(x.days))
+            is Nudge.Record -> s.recordTitle(n.left) to s.recordBody(name, x.record)
+            is Nudge.Near -> s.nearTitle(n.left, x.target) to s.nearBody(name)
+            is Nudge.Return -> s.returnTitle to s.returnBody(name)
+        }
+        val b = base(MILESTONES, title, body, Palette.hue(x.habit.color).light).setContentIntent(open("hod://habit/${x.habit.id}"))
+        when (n) {
+            is Nudge.Choose -> b.askNext(x)
+            is Nudge.Return -> b.addAction(0, s.markDone, action(ActionReceiver.COMPLETE, x.habit.id))
+            else -> Unit
+        }
+        show("milestone", x.habit.id.toInt(), b.build())
+    }
+
+    fun week(w: WeekGoal) {
+        val s = s
+        val body = if (w.met) s.weekWonBody(w.done, (w.done + 1).coerceIn(3, 7)) else s.weekBody(w.done, w.target)
+        show("week", 1, base(MILESTONES, s.weekTitle, body, Palette.hue(0).light).setContentIntent(open("hod://progress")).build())
     }
 
     fun courage(due: Due.Courage, states: List<HabitState>) {
@@ -146,7 +200,7 @@ class Notifier(private val context: Context, private val prefs: Prefs) {
         }
         val hue = Palette.hue(x.habit.color)
         b.setContentTitle(s.guardTitle(x.habit.name, x.days))
-            .setContentText(if (x.goalReached) s.goalReached else "${s.nextStop(x.nextMilestone)} • ${s.daysLeft(x.remaining)}")
+            .setContentText("${s.lead(x)} • ${s.ahead(x)}")
             .setColor(hue.light)
             .setContentIntent(open("hod://habit/${x.habit.id}"))
             .setShortCriticalText(s.days(x.days))
@@ -157,13 +211,14 @@ class Notifier(private val context: Context, private val prefs: Prefs) {
         } else {
             b.setShowWhen(false)
         }
+        if (x.choosing) b.addAction(0, s.nextStage, open("hod://next/${x.habit.id}"))
         if (Build.VERSION.SDK_INT >= 36) {
             val style = NotificationCompat.ProgressStyle()
                 .setProgressSegments(listOf(NotificationCompat.ProgressStyle.Segment(1000).setColor(hue.light)))
                 .setProgress((x.fraction * 1000).toInt())
             // The platform draws at most four points on the bar.
-            Milestones.forGoal(x.goal).filter { it < x.goal }.takeLast(4).forEach {
-                style.addProgressPoint(NotificationCompat.ProgressStyle.Point((it * 1000f / x.goal).toInt().coerceAtLeast(1)).setColor(hue.top))
+            Milestones.forGoal(x.goal).filter { it < x.target }.takeLast(4).forEach {
+                style.addProgressPoint(NotificationCompat.ProgressStyle.Point((it * 1000f / x.target).toInt().coerceAtLeast(1)).setColor(hue.top))
             }
             b.setStyle(style)
         } else {

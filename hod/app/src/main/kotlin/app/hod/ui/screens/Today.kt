@@ -16,6 +16,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,11 +36,11 @@ import app.hod.R
 import app.hod.core.habitIcon
 import app.hod.data.Settings
 import app.hod.domain.DAY_MS
-import app.hod.domain.DayMark
 import app.hod.domain.HabitState
 import app.hod.domain.Milestones
 import app.hod.domain.Palette
 import app.hod.domain.Quotes
+import app.hod.domain.dayFraction
 import app.hod.domain.isScheduled
 import app.hod.domain.weekIndex
 import app.hod.ui.AppModel
@@ -53,11 +53,12 @@ import app.hod.ui.components.GlassButton
 import app.hod.ui.components.Glyph
 import app.hod.ui.components.Group
 import app.hod.ui.components.IconTile
+import app.hod.ui.components.LiveClock
 import app.hod.ui.components.Page
 import app.hod.ui.components.Ring
 import app.hod.ui.components.Rolling
-import app.hod.ui.components.rememberBaseline
 import app.hod.ui.components.block
+import app.hod.ui.components.rememberBaseline
 import app.hod.ui.components.rememberSeconds
 import app.hod.ui.components.section
 import app.hod.ui.glass.paneOnColor
@@ -71,19 +72,6 @@ import app.hod.ui.theme.mark
 import app.hod.ui.theme.rememberHaptics
 import app.hod.widget.Widgets
 import java.time.LocalTime
-
-/** Average completion across everything that asked for something that day; null when nothing did. */
-fun dayFraction(states: List<HabitState>, day: Long): Float? {
-    val parts = states.mapNotNull { x ->
-        when {
-            day > x.today -> null
-            x.isQuit -> when (x.mark(day)) { DayMark.DONE -> 1f; DayMark.MISSED -> 0f; else -> null }
-            day < x.startDay || !x.habit.isScheduled(day) -> null
-            else -> ((x.entries[day] ?: 0).toFloat() / x.habit.target).coerceAtMost(1f)
-        }
-    }
-    return if (parts.isEmpty()) null else parts.average().toFloat()
-}
 
 @Composable
 fun TodayScreen(model: AppModel, states: List<HabitState>, settings: Settings, bottom: Dp, open: (String) -> Unit) {
@@ -112,6 +100,9 @@ fun TodayScreen(model: AppModel, states: List<HabitState>, settings: Settings, b
         block("quote", top = 14.dp) {
             val slot = Widgets.quoteSlot(System.currentTimeMillis(), settings.quoteHours) + quoteShift
             QuoteCard(slot) { quoteShift++ }
+        }
+        states.filter { it.choosing }.take(2).forEach { x ->
+            block("next${x.habit.id}", top = 12.dp) { NextCard(x, { open("next/${x.habit.id}") }) { goal -> haptics.success(); model.setGoal(x.habit.id, goal) } }
         }
         if (quits.isNotEmpty()) {
             section(s.quitting)
@@ -144,6 +135,7 @@ fun TodayScreen(model: AppModel, states: List<HabitState>, settings: Settings, b
                 }
             }
         }
+        if (states.isNotEmpty()) block("challenge", top = 22.dp) { WeekCard(states, today) }
     }
 }
 
@@ -182,8 +174,8 @@ private fun WeekStrip(states: List<HabitState>, today: Long, selected: Long, onP
                 Column(
                     Modifier.weight(1f).tap(enabled = !future, scale = 0.9f) { onPick(day) }
                         .semantics(mergeDescendants = true) { contentDescription = spoken; fraction?.let { stateDescription = s.percent(it) } }
-                        .padding(horizontal = 2.dp).clip(CircleShape)
-                        .background(if (isSelected) c.card.copy(alpha = if (c.dark) 0.9f else 0.92f) else Color.Transparent)
+                        .padding(horizontal = 2.dp)
+                        .background(if (isSelected) c.card.copy(alpha = if (c.dark) 0.9f else 0.92f) else Color.Transparent, CircleShape)
                         .padding(vertical = 9.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -226,15 +218,14 @@ fun QuoteCard(slot: Long, onNext: () -> Unit) {
 fun LiveDays(x: HabitState, big: Int, small: Int, ink: Color = Color.White) {
     val s = Hod.s
     val now = rememberSeconds()
-    val elapsed = (now - x.habit.startAt).coerceAtLeast(0)
-    val days = (elapsed / DAY_MS).toInt()
+    val days by remember(x.habit.startAt) { derivedStateOf { ((now.value - x.habit.startAt).coerceAtLeast(0) / DAY_MS).toInt() } }
     CompositionLocalProvider(LocalInk provides ink) {
         val dayBase = rememberBaseline(Type.number(big))
         val clockBase = rememberBaseline(Type.number(small))
         Row(Modifier.fillMaxWidth()) {
             Rolling(s.num(days), Type.number(big), Modifier.alignBy { dayBase })
             Txt(s.daysWord(days), Type.title2, Modifier.weight(1f).padding(start = 8.dp).alignByBaseline(), ink.copy(alpha = 0.85f))
-            Rolling(s.hms(elapsed % DAY_MS / 1000), Type.number(small), Modifier.alignBy { clockBase })
+            LiveClock(x.habit.startAt, now, Type.number(small), Modifier.alignBy { clockBase })
         }
     }
 }
@@ -263,8 +254,8 @@ fun QuitCard(x: HabitState, onOpen: () -> Unit, onSos: () -> Unit) {
         Bar(x.fraction, white, white.copy(alpha = 0.24f))
         Gap(9.dp)
         Row {
-            Txt(s.nextStop(x.nextMilestone), Type.sub, Modifier.weight(1f), white.copy(alpha = 0.88f), maxLines = 1)
-            Txt(if (x.goalReached) s.goalReached else s.daysLeft(x.remaining), Type.sub, color = white.copy(alpha = 0.88f), maxLines = 1)
+            Txt(s.lead(x), Type.sub, Modifier.weight(1f), white.copy(alpha = 0.88f), maxLines = 1)
+            Txt(s.ahead(x), Type.sub, color = white.copy(alpha = 0.88f), maxLines = 1)
         }
     }
 }
@@ -285,8 +276,9 @@ private fun BuildRow(x: HabitState, day: Long, onOpen: () -> Unit, onTap: () -> 
                     if (x.habit.target > 1) {
                         Txt(s.countOf(count, x.habit.target, x.habit.unit), Type.note, color = c.soft, maxLines = 1)
                     } else if (x.streak > 0) {
-                        Glyph(R.drawable.ic_fire, 14.dp, c.orange)
-                        Txt(s.streak(x.streak), Type.note, Modifier.padding(start = 4.dp), c.soft, maxLines = 1)
+                        val gap = x.toRecord
+                        Glyph(if (x.onRecord) R.drawable.ic_crown else R.drawable.ic_fire, 14.dp, c.orange)
+                        Txt(if (gap != null && gap <= 3) s.recordIn(gap) else s.streak(x.streak), Type.note, Modifier.padding(start = 4.dp), c.soft, maxLines = 1)
                     } else {
                         Txt(s.noStreak, Type.note, color = c.soft, maxLines = 1)
                     }
@@ -309,7 +301,7 @@ fun Medal(days: Int, earned: Boolean, hueIndex: Int, size: Dp = 84.dp) {
     val hue = Palette.hue(hueIndex)
     Column(Modifier.widthIn(min = size + 12.dp, max = size + 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val body = Modifier.size(size)
-        Box(if (earned) body.vivid(Color(hue.top), Color(hue.bottom), CircleShape) else body.clip(CircleShape).background(c.fill), Alignment.Center) {
+        Box(if (earned) body.vivid(Color(hue.top), Color(hue.bottom), CircleShape) else body.background(c.fill, CircleShape), Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val ink = if (earned) Color.White else c.faint
                 Glyph(if (earned) R.drawable.ic_trophy else R.drawable.ic_lock, size * 0.20f, ink.copy(alpha = if (earned) 0.85f else ink.alpha))

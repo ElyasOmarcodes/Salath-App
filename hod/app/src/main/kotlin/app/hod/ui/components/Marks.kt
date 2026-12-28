@@ -1,78 +1,99 @@
 package app.hod.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import app.hod.domain.DAY_MS
 import app.hod.ui.theme.Hod
 import app.hod.ui.theme.LocalInk
-import app.hod.ui.theme.Txt
+import app.hod.ui.theme.LocalShown
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.delay
 
-/** Epoch millis that advance once a second, on the second. */
+/** Epoch millis that advance once a second, on the second, for as long as the page can be seen. */
 @Composable
-fun rememberSeconds(): Long {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(1000 - now % 1000)
+fun rememberSeconds(): State<Long> {
+    val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val shown = LocalShown.current
+    LaunchedEffect(shown) {
+        while (shown) {
+            now.longValue = System.currentTimeMillis()
+            delay(1000 - now.longValue % 1000)
         }
     }
     return now
+}
+
+/** The running time of day since [startAt]. Alone in its scope, so that a second passing touches nothing else. */
+@Composable
+fun LiveClock(startAt: Long, now: State<Long>, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalInk.current) {
+    val s = Hod.s
+    Rolling(s.hms((now.value - startAt).coerceAtLeast(0) % DAY_MS / 1000), style, modifier, color)
+}
+
+/** Digits measured once each; after that a change of text costs no text layout at all. */
+private class Digits(private val measurer: TextMeasurer, private val style: TextStyle, local: Boolean) {
+    private val known = HashMap<Char, TextLayoutResult>()
+    operator fun get(ch: Char): TextLayoutResult = known.getOrPut(ch) { measurer.measure(ch.toString(), style) }
+    val height = get(if (local) '۰' else '0').size.height
+    val widest by lazy(LazyThreadSafetyMode.NONE) { (if (local) '۰'..'۹' else '0'..'9').maxOf { get(it).size.width } }
+}
+
+/** One change of the text and how far it has come. */
+private class Turn(val from: String?, val to: String) {
+    val amount = Animatable(if (from == null || from == to) 1f else 0f)
+    /** The character that stood in the same place, counted from the right, so that 9 turning into 10 rolls the last digit. */
+    fun old(i: Int): Char? = from?.let { it.getOrNull(it.length - (to.length - i)) }
 }
 
 /**
@@ -80,36 +101,54 @@ fun rememberSeconds(): Long {
  *
  * Pashto digits differ a lot in width, so each keeps its own. The running
  * seconds sit in a slot of fixed width, which holds everything before them still.
+ * All of it is one node with a layer of its own: a passing second repaints two
+ * digits and nothing around them.
  */
 @Composable
 fun Rolling(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalInk.current) {
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer(0)
+    val ink = if (color == Color.Unspecified) Hod.colors.ink else color
     val local = text.any { it in '۰'..'۹' }
-    val seconds = if (':' in text) 2 else 0
-    val slot = remember(style, density, local, seconds) {
-        with(density) { (if (local) '۰'..'۹' else '0'..'9').maxOf { measurer.measure("$it", style).size.width } * seconds }
-    }
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(modifier.clearAndSetSemantics { contentDescription = text }, verticalAlignment = Alignment.CenterVertically) {
-            val lead = text.dropLast(seconds)
-            // Keyed from the right, so that 9 turning into 10 rolls the last digit.
-            lead.forEachIndexed { i, ch -> key(lead.length - i) { Rolled(ch, style, color) } }
-            if (seconds > 0) Row(Modifier.width(with(density) { slot.toDp() })) { text.takeLast(seconds).forEach { Rolled(it, style, color) } }
-        }
-    }
-}
+    val digits = remember(measurer, style, local) { Digits(measurer, style, local) }
+    val last = remember { arrayOfNulls<String>(1) }
+    val turn = remember(text) { Turn(last[0], text).also { last[0] = text } }
+    LaunchedEffect(turn) { turn.amount.animateTo(1f, tween(300, easing = FastOutSlowInEasing)) }
+    val fixed = if (':' in text) text.length - 2 else text.length
 
-@Composable
-private fun Rolled(ch: Char, style: TextStyle, color: Color) {
-    if (!ch.isDigit()) return Txt(ch.toString(), style, color = color)
-    AnimatedContent(
-        ch, contentAlignment = Alignment.Center, label = "digit",
-        transitionSpec = {
-            (slideInVertically(spring(0.8f, 500f)) { -it / 2 } + fadeIn(tween(160))) togetherWith
-                (slideOutVertically(spring(0.9f, 500f)) { it / 2 } + fadeOut(tween(120))) using SizeTransform(clip = false)
-        },
-    ) { Txt(it.toString(), style, color = color) }
+    fun width(i: Int): Float {
+        val now = digits[turn.to[i]].size.width.toFloat()
+        val old = turn.old(i)
+        // Reading the progress only where a width really changes keeps the seconds out of layout.
+        return if (old == turn.to[i] || turn.from == null) now else lerp(old?.let { digits[it].size.width.toFloat() } ?: 0f, now, turn.amount.value)
+    }
+    Spacer(
+        modifier.clearAndSetSemantics { contentDescription = text }
+            .graphicsLayer()
+            .drawBehind {
+                val p = turn.amount.value
+                var x = 0f
+                for (i in turn.to.indices) {
+                    val ch = turn.to[i]
+                    val old = turn.old(i)
+                    if (old == ch || p >= 1f || !ch.isDigit()) {
+                        drawText(digits[ch], ink, Offset(x, 0f))
+                    } else {
+                        val rise = digits.height / 2f
+                        if (old != null && p < 0.6f) drawText(digits[old], ink, Offset(x, rise * p), alpha = 1 - p / 0.6f)
+                        drawText(digits[ch], ink, Offset(x, -rise * (1 - p)), alpha = (p * 1.5f).coerceAtMost(1f))
+                    }
+                    x += if (i < fixed) width(i) else digits[ch].size.width.toFloat()
+                }
+            }
+            .layout { measurable, _ ->
+                var w = 0f
+                for (i in 0 until fixed) w += width(i)
+                if (fixed < text.length) w += digits.widest * 2
+                val size = Constraints.fixed(ceil(w).toInt(), digits.height)
+                val placeable = measurable.measure(size)
+                layout(size.maxWidth, size.maxHeight) { placeable.place(0, 0) }
+            },
+    )
 }
 
 /** Where [style] puts its baseline, for lining rolling digits up with words. */

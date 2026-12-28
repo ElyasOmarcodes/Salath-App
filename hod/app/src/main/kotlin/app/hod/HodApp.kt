@@ -13,6 +13,7 @@ import app.hod.engine.Notifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Holds the app's few long-lived objects; receivers, the service and the UI all share them. */
 class HodApp : Application(), WorkConfiguration.Provider {
@@ -27,9 +28,10 @@ class HodApp : Application(), WorkConfiguration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        repo.onChange = engine::poke
+        repo.onChange = { engine.poke() }
         notifier.channels()
-        HeartbeatWorker.start(this)
+        // WorkManager opens a database of its own, which the first frame should not wait for.
+        scope.launch(Dispatchers.IO) { HeartbeatWorker.start(this@HodApp) }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

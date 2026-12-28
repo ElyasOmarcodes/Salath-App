@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -106,7 +105,7 @@ fun EditorScreen(existing: Habit?, onSave: (Habit) -> Unit, onBack: () -> Unit) 
 
     fun save() {
         focus.clearFocus()
-        onSave(h.copy(name = h.name.trim(), why = h.why.trim(), unit = h.unit.trim(), costPerDay = parseNumber(cost)))
+        onSave(h.copy(endless = h.endless && h.goalDays == existing?.goalDays, name = h.name.trim(), why = h.why.trim(), unit = h.unit.trim(), costPerDay = parseNumber(cost)))
     }
 
     Page(
@@ -129,7 +128,7 @@ fun EditorScreen(existing: Habit?, onSave: (Habit) -> Unit, onBack: () -> Unit) 
                         Column(
                             Modifier.width(104.dp).tap(scale = 0.95f) {
                                 h = h.copy(name = s.name(t), icon = t.icon, color = t.color, goalDays = t.goal, target = t.target, unit = s.unit(t))
-                            }.clip(app.hod.ui.glass.smooth(22.dp)).background(c.card)
+                            }.background(c.card, app.hod.ui.glass.smooth(22.dp))
                                 .then(if (chosen) Modifier.border(2.dp, Palette.hue(t.color).mark(c.dark), app.hod.ui.glass.smooth(22.dp)) else Modifier)
                                 .padding(10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -160,7 +159,7 @@ fun EditorScreen(existing: Habit?, onSave: (Habit) -> Unit, onBack: () -> Unit) 
                                 Modifier.tap(scale = 0.88f, role = Role.RadioButton) { h = h.copy(color = i) }.size(38.dp)
                                     .semantics { contentDescription = s.num(i + 1); toggleableState = if (h.color == i) ToggleableState.On else ToggleableState.Off }
                                     .then(if (h.color == i) Modifier.border(2.5.dp, x.mark(c.dark), CircleShape) else Modifier).padding(5.dp)
-                                    .clip(CircleShape).background(x.brush),
+                                    .background(x.brush, CircleShape),
                             )
                         }
                     }
@@ -174,7 +173,7 @@ fun EditorScreen(existing: Habit?, onSave: (Habit) -> Unit, onBack: () -> Unit) 
                                 val on = name == h.icon
                                 Box(
                                     Modifier.weight(1f).aspectRatio(1f).padding(3.dp).tap(scale = 0.88f) { if (name == "…") allIcons = true else h = h.copy(icon = name) }
-                                        .clip(app.hod.ui.glass.smooth(13.dp)).background(if (on) mark else c.fill)
+                                        .background(if (on) mark else c.fill, app.hod.ui.glass.smooth(13.dp))
                                         .semantics { contentDescription = name },
                                     Alignment.Center,
                                 ) { Glyph(if (name == "…") R.drawable.ib_dots_three else habitIcon(name), 23.dp, if (on) Color.White else c.soft) }
@@ -215,8 +214,8 @@ fun EditorScreen(existing: Habit?, onSave: (Habit) -> Unit, onBack: () -> Unit) 
                         for (i in 0..6) {
                             val on = h.daysMask and (1 shl i) != 0
                             Box(
-                                Modifier.tap(scale = 0.88f, role = Role.Checkbox) { h = h.copy(daysMask = h.daysMask xor (1 shl i)) }.size(41.dp).clip(CircleShape)
-                                    .background(if (on) mark else c.fill)
+                                Modifier.tap(scale = 0.88f, role = Role.Checkbox) { h = h.copy(daysMask = h.daysMask xor (1 shl i)) }.size(41.dp)
+                                    .background(if (on) mark else c.fill, CircleShape)
                                     .semantics { contentDescription = s.weekday(i); toggleableState = if (on) ToggleableState.On else ToggleableState.Off },
                                 Alignment.Center,
                             ) { Txt(s.weekdayShort(i), Type.head, color = if (on) Color.White else c.soft) }

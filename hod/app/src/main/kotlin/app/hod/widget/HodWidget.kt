@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
@@ -29,7 +30,10 @@ import app.hod.domain.HabitState
 import app.hod.domain.epochDay
 import app.hod.engine.ActionReceiver
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.sqrt
+import kotlinx.coroutines.launch
 
 /** What each placed widget shows. Kept apart from the database: widgets come and go with the launcher. */
 class WidgetStore(context: Context) {
@@ -98,24 +102,51 @@ object Widgets {
         return classes.keys.flatMap { kind -> manager.getAppWidgetIds(component(context, kind)).map { it to kind } }
     }
 
-    fun updateAll(context: Context, data: WidgetData) {
-        for ((id, kind) in placed(context)) update(context, id, kind, data)
+    /** What the last tick knew. A resize is answered from here, without waiting for the database. */
+    @Volatile private var last: WidgetData? = null
+
+    /** What each widget shows right now, so that a change elsewhere does not repaint it. */
+    private val shown = ConcurrentHashMap<Int, Any>()
+
+    /**
+     * Repaints every widget on the home screen. With [changedOnly] those that would
+     * come out the same are left alone; the heartbeat always repaints them all.
+     */
+    fun updateAll(context: Context, data: WidgetData, changedOnly: Boolean = false) {
+        last = data
+        for ((id, kind) in placed(context)) update(context, id, kind, data, changedOnly)
         WidgetStore(context).lastRefresh = System.currentTimeMillis()
     }
 
-    fun update(context: Context, id: Int, kind: WidgetKind, data: WidgetData) {
+    /**
+     * Follows the hand that is resizing a widget: only this one is painted, at
+     * once. False when nothing is known yet and a full tick has to do it.
+     */
+    fun resized(context: Context, id: Int): Boolean {
+        val data = last ?: return false
+        val kind = kindOf(context, id) ?: return false
+        val now = System.currentTimeMillis()
+        update(context, id, kind, data.at(now) ?: return false)
+        return true
+    }
+
+    fun update(context: Context, id: Int, kind: WidgetKind, data: WidgetData, changedOnly: Boolean = false) {
         val manager = AppWidgetManager.getInstance(context) ?: return
         val config = WidgetStore(context).get(id)
         val sizes = sizes(manager.getAppWidgetOptions(id), kind)
+        val look = listOf(kind, config, sizes, isDark(context.resources), data.fingerprint(kind, config))
+        if (changedOnly && shown[id] == look) return
         val density = density(context, sizes)
-        val made = sizes.distinct().associateWith { views(context, id, kind, config, data, it, density) }
+        val made = sizes.distinct().mapIndexed { i, size -> size to views(context, id, kind, config, data, size, if (i == 0) density else density * second(context)) }.toMap()
         val views = when {
             made.size == 1 -> made.values.first()
             Build.VERSION.SDK_INT >= 31 -> RemoteViews(made)
             else -> RemoteViews(made.getValue(sizes[1]), made.getValue(sizes[0]))
         }
-        runCatching { manager.updateAppWidget(id, views) }
+        runCatching { manager.updateAppWidget(id, views) }.onSuccess { shown[id] = look }.onFailure { shown.remove(id) }
     }
+
+    fun forget(id: Int) { shown.remove(id) }
 
     /** Portrait first, then landscape. */
     private fun sizes(options: Bundle, kind: WidgetKind): List<SizeF> {
@@ -133,11 +164,20 @@ object Widgets {
         return if (maxW > 0 && minH > 0) listOf(portrait, SizeF(maxW.toFloat(), minH.toFloat())) else listOf(portrait)
     }
 
+    /** A phone's home screen is hardly ever turned, so the picture for that can be a little smaller. */
+    private fun second(context: Context) = if (context.resources.configuration.smallestScreenWidthDp < 600) 0.7f else 1f
+
+    /** The share of the content's resolution that is enough for the soft gradients behind it. */
+    private const val SURFACE = 0.5f
+
     /** A RemoteViews may carry 1.5 screens of pixels; stay well below that across every size. */
     private fun density(context: Context, sizes: List<SizeF>): Float {
         val m = context.resources.displayMetrics
-        val budget = m.widthPixels.toFloat() * m.heightPixels * 1.1f
-        val wanted = sizes.sumOf { (it.width * it.height * m.density * m.density).toDouble() }.toFloat() * 2
+        val budget = m.widthPixels.toFloat() * m.heightPixels * 1.15f
+        val k = second(context)
+        val area = sizes.withIndex().sumOf { (i, it) -> (it.width * it.height * (if (i == 0) 1f else k * k)).toDouble() }.toFloat()
+        // Before Android 12 there is one picture per size; from then on a light and a dark one.
+        val wanted = area * m.density * m.density * (if (Build.VERSION.SDK_INT >= 31) 2 * (1 + SURFACE * SURFACE) else 2f)
         return if (wanted <= budget) m.density else m.density * sqrt(budget / wanted)
     }
 
@@ -156,17 +196,26 @@ object Widgets {
         val radius = radius(context)
         val auto = (config.style ?: kind.defaultStyle) == WidgetStyle.AUTO
         val dark = isDark(context.resources)
-        fun paint(d: Boolean) = WidgetPainter.paint(context, kind, config, data, size.width, size.height, density, radius, d)
+        val clipped = Build.VERSION.SDK_INT >= 31
+        fun paint(d: Boolean) = WidgetPainter.paint(context, kind, config, data, size.width, size.height, density, radius, d, layered = true)
+        fun surface(d: Boolean) = WidgetPainter.surface(
+            context, kind, config, data, size.width, size.height, if (clipped) density * SURFACE else density, radius, d, square = clipped,
+        )
 
         val main = paint(dark)
         val v = RemoteViews(context.packageName, R.layout.widget)
         // Given both, the launcher switches with the system theme by itself.
-        val other = if (auto && Build.VERSION.SDK_INT >= 31) paint(!dark) else null
+        val other = if (auto && clipped) paint(!dark) else null
         if (other != null && Build.VERSION.SDK_INT >= 31) {
-            val (day, night) = if (dark) other to main else main to other
-            v.setIcon(R.id.image, "setImageIcon", Icon.createWithBitmap(day.bitmap), Icon.createWithBitmap(night.bitmap))
+            fun both(id: Int, now: Bitmap, then: Bitmap) {
+                val (day, night) = if (dark) then to now else now to then
+                v.setIcon(id, "setImageIcon", Icon.createWithBitmap(day), Icon.createWithBitmap(night))
+            }
+            both(R.id.image, main.bitmap, other.bitmap)
+            both(R.id.surface, surface(dark), surface(!dark))
         } else {
             v.setImageViewBitmap(R.id.image, main.bitmap)
+            v.setImageViewBitmap(R.id.surface, surface(dark))
         }
         v.setContentDescription(R.id.image, main.description)
         v.setOnClickPendingIntent(R.id.root, pending(context, id, main.root))
@@ -184,7 +233,7 @@ object Widgets {
                 val (day, night) = if (dark) other.clock.color to c.color else c.color to other.clock.color
                 v.setColorInt(R.id.clock, "setTextColor", day, night)
             }
-            v.setInt(R.id.clock, "setGravity", Gravity.CENTER_VERTICAL or (if (c.side == Side.LEFT) Gravity.LEFT else Gravity.RIGHT))
+            v.setInt(R.id.clock, "setGravity", Gravity.CENTER_VERTICAL or (when (c.side) { Side.LEFT -> Gravity.LEFT; Side.RIGHT -> Gravity.RIGHT; Side.CENTER -> Gravity.CENTER_HORIZONTAL }))
             v.setViewPadding(
                 R.id.clock, (c.rect.left * px).toInt(), (c.rect.top * px).toInt(),
                 ((size.width - c.rect.right) * px).toInt(), ((size.height - c.rect.bottom) * px).toInt(),
@@ -221,6 +270,7 @@ object Widgets {
             Tap.App -> screen("hod://home")
             is Tap.Open -> screen("hod://habit/${tap.habitId}")
             is Tap.Sos -> screen("hod://sos/${tap.habitId}")
+            is Tap.Next -> screen("hod://next/${tap.habitId}")
             is Tap.Toggle -> PendingIntent.getBroadcast(context, 0, ActionReceiver.intent(context, ActionReceiver.TOGGLE, tap.habitId), flags)
             Tap.NextQuote -> PendingIntent.getBroadcast(context, 0, ActionReceiver.intent(context, ActionReceiver.NEXT_QUOTE, widgetId.toLong()), flags)
         }
@@ -251,11 +301,24 @@ object Widgets {
 abstract class HodWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refresh(context)
 
-    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = refresh(context)
+    /** Comes at every step of the drag, so only the newest size of a widget is worth painting. */
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        val app = HodApp.of(context)
+        val step = steps.computeIfAbsent(id) { AtomicInteger() }
+        val mine = step.incrementAndGet()
+        val result = goAsync()
+        app.scope.launch {
+            try {
+                if (mine == step.get() && !Widgets.resized(context, id)) app.engine.tick()
+            } finally {
+                result?.finish()
+            }
+        }
+    }
 
     override fun onDeleted(context: Context, ids: IntArray) {
         val store = WidgetStore(context)
-        ids.forEach(store::remove)
+        ids.forEach { store.remove(it); Widgets.forget(it); steps.remove(it) }
     }
 
     override fun onRestored(context: Context, old: IntArray, new: IntArray) {
@@ -267,6 +330,10 @@ abstract class HodWidget : AppWidgetProvider() {
     private fun refresh(context: Context) {
         val result = goAsync()
         HodApp.of(context).engine.launchTick { result?.finish() }
+    }
+
+    private companion object {
+        val steps = ConcurrentHashMap<Int, AtomicInteger>()
     }
 }
 

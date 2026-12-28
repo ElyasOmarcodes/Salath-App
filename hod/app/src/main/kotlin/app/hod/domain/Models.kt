@@ -1,5 +1,6 @@
 package app.hod.domain
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -31,6 +32,8 @@ data class Habit(
     val costPerDay: Double = 0.0,
     val sort: Int = 0,
     val archived: Boolean = false,
+    /** Going on without a goal: each milestone, and the record, is the next thing to reach. */
+    @ColumnInfo(defaultValue = "0") val endless: Boolean = false,
 )
 
 /** One day of a BUILD habit. [day] is a local epoch day. */
@@ -68,4 +71,12 @@ data class Badge(
     val days: Int,
     val at: Long,
     val seen: Boolean = false,
+)
+
+/** A goal that was met. The road goes on from there; this is the mark it leaves behind. */
+@Entity(tableName = "stage", primaryKeys = ["habitId", "goal"])
+data class Stage(
+    val habitId: Long,
+    val goal: Int,
+    val at: Long,
 )

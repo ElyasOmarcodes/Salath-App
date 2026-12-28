@@ -58,6 +58,7 @@ fun SettingsScreen(model: AppModel, settings: Settings, archived: List<HabitStat
     val scope = rememberCoroutineScope()
     var time by remember { mutableStateOf<Int?>(null) }
     var evening by remember { mutableStateOf(false) }
+    var coach by remember { mutableStateOf(false) }
     var incoming by remember { mutableStateOf<Backup?>(null) }
     fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
@@ -124,6 +125,10 @@ fun SettingsScreen(model: AppModel, settings: Settings, archived: List<HabitStat
                 }
                 if (settings.evening) add { Cell(s.clock(settings.eveningAt), R.drawable.ic_clock, chevron = true, onClick = { evening = true }) }
                 add {
+                    Cell(s.coach, R.drawable.ic_mountains, Palette.hue(5), s.coachD, trailing = { Switch(settings.coach, s.coach) { on -> model.update { it.copy(coach = on) } } })
+                }
+                if (settings.coach) add { Cell(s.clock(settings.coachAt), R.drawable.ic_clock, chevron = true, onClick = { coach = true }) }
+                add {
                     Cell(s.quoteEvery, R.drawable.ic_squares_four, Palette.hue(3), s.everyHours(settings.quoteHours), trailing = {
                         val steps = listOf(1, 2, 3, 4, 6, 8, 12, 24)
                         Stepper(settings.quoteHours, steps.first()..steps.last(), s.quoteEvery) { v ->
@@ -166,6 +171,7 @@ fun SettingsScreen(model: AppModel, settings: Settings, archived: List<HabitStat
         ) { v -> model.update { it.copy(courageTimes = (it.courageTimes - m + v).distinct().sorted()) } }
     }
     if (evening) TimeSheet(s.eveningCheck, settings.eveningAt, { evening = false }) { v -> model.update { it.copy(eveningAt = v) } }
+    if (coach) TimeSheet(s.coach, settings.coachAt, { coach = false }) { v -> model.update { it.copy(coachAt = v) } }
     incoming?.let { b -> ConfirmSheet(s.importTitle, s.importBody, s.restore, { incoming = null }) { model.restore(b); say(s.imported) } }
 }
 

@@ -2,17 +2,30 @@
 <!-- One layout for every widget: a painted picture, a live clock and tap zones.
      The painter decides where the clock and the zones go through their padding. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:layoutDirection="ltr">
+    android:background="@drawable/widget_shape"
+    android:clipToOutline="true"
+    android:layoutDirection="ltr"
+    tools:targetApi="31">
+
+    <!-- While the widget is being resized the surface stretches at once and the
+         content keeps its proportions, until the picture for the new size arrives. -->
+    <ImageView
+        android:id="@+id/surface"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
 
     <ImageView
         android:id="@+id/image"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:importantForAccessibility="yes"
-        android:scaleType="fitXY" />
+        android:scaleType="fitCenter" />
 
     <Chronometer
         android:id="@+id/clock"

@@ -2,6 +2,7 @@ package app.hod.widget
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -24,16 +25,25 @@ import androidx.core.graphics.ColorUtils
 import app.hod.R
 import app.hod.core.habitIcon
 import app.hod.domain.Hue
+import app.hod.domain.Reward
 import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.sin
+import kotlin.random.Random
 
 fun Int.alpha(a: Float): Int = ColorUtils.setAlphaComponent(this, (a * 255).toInt().coerceIn(0, 255))
 
-enum class WidgetStyle { AUTO, VIVID, GLASS, LIGHT, DARK }
+enum class WidgetStyle(val reward: Reward? = null) {
+    AUTO, VIVID, GLASS, LIGHT, DARK,
+    SUNSET(Reward.SUNSET), AURORA(Reward.AURORA), GOLD(Reward.GOLD), STARS(Reward.STARS),
+}
+
+private val gold = Hue(0xFFF9DC9A.toInt(), 0xFFC78A22.toInt(), 0xFFB67A12.toInt(), 0xFFF3C767.toInt())
 
 /** The inks and the surface a widget is painted with. */
-class Skin(style: WidgetStyle, val hue: Hue, systemDark: Boolean) {
+class Skin(style: WidgetStyle, hue: Hue, systemDark: Boolean) {
     val style = if (style == WidgetStyle.AUTO) (if (systemDark) WidgetStyle.DARK else WidgetStyle.LIGHT) else style
+    val hue = if (style == WidgetStyle.GOLD) gold else hue
     val onLight = this.style == WidgetStyle.LIGHT
     val ink = if (onLight) 0xFF0B0B10.toInt() else Color.WHITE
     val soft = ink.alpha(if (onLight) 0.62f else 0.78f)
@@ -41,15 +51,21 @@ class Skin(style: WidgetStyle, val hue: Hue, systemDark: Boolean) {
     val track = ink.alpha(if (onLight) 0.09f else 0.18f)
     /** Progress marks: white on colour, the habit's own hue on neutral surfaces. */
     val accent = when (this.style) {
-        WidgetStyle.VIVID -> Color.WHITE
-        WidgetStyle.LIGHT -> hue.light
-        else -> hue.dark
+        WidgetStyle.VIVID, WidgetStyle.SUNSET -> Color.WHITE
+        WidgetStyle.LIGHT -> this.hue.light
+        else -> this.hue.dark
     }
     val onAccent = when (this.style) {
         WidgetStyle.VIVID -> hue.bottom
+        WidgetStyle.SUNSET -> 0xFFB02A5B.toInt()
+        WidgetStyle.GOLD -> 0xFF2A1E08.toInt()
         else -> Color.WHITE
     }
-    val vivid = this.style == WidgetStyle.VIVID
+    /** Colour lies behind everything, so marks are white and tiles are panes. */
+    val vivid = this.style == WidgetStyle.VIVID || this.style == WidgetStyle.SUNSET
+    /** Both ends of a ring's gradient. */
+    val from = if (vivid) Color.WHITE else this.hue.top
+    val to = if (vivid) Color.WHITE else if (onLight) this.hue.bottom else this.hue.dark
 }
 
 enum class Side { LEFT, RIGHT, CENTER }
@@ -65,7 +81,6 @@ class Pen(
     val rtl: Boolean,
     val radius: Float,
 ) {
-    private val face: Typeface = typeface(context)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private val bounds = Rect()
 
@@ -84,28 +99,120 @@ class Pen(
 
     // region Surface
 
-    fun background() {
+    /** [square] leaves the corners to whoever clips the picture. */
+    fun background(square: Boolean = false) {
         val r = RectF(0f, 0f, w, h)
+        val radius = if (square) 0f else radius
+        val m = maxOf(w, h)
+        fun wash(vararg colors: Int, stops: FloatArray? = null) = fill(r, radius, LinearGradient(0f, 0f, 0f, h, colors, stops, Shader.TileMode.CLAMP))
+        fun glow(cx: Float, cy: Float, size: Float, color: Int) = glow(r, radius, cx, cy, size, color)
         when (skin.style) {
             WidgetStyle.VIVID -> {
-                fill(r, radius, LinearGradient(0f, 0f, 0f, h, skin.hue.top, skin.hue.bottom, Shader.TileMode.CLAMP))
-                glow(r, sx(w * 0.12f), -h * 0.1f, maxOf(w, h) * 0.75f, Color.WHITE.alpha(0.26f))
-                glow(r, sx(w), h * 1.1f, maxOf(w, h) * 0.6f, Color.BLACK.alpha(0.14f))
+                wash(skin.hue.top, skin.hue.bottom)
+                glow(sx(w * 0.12f), -h * 0.1f, m * 0.75f, Color.WHITE.alpha(0.26f))
+                glow(sx(w), h * 1.1f, m * 0.6f, Color.BLACK.alpha(0.14f))
             }
             WidgetStyle.GLASS -> {
-                fill(r, radius, LinearGradient(0f, 0f, 0f, h, intArrayOf(0x5C2A2A34, 0x73202028, 0x8018181E.toInt()), null, Shader.TileMode.CLAMP))
-                glow(r, sx(w * 0.15f), 0f, w * 0.7f, Color.WHITE.alpha(0.16f))
+                wash(0x5C2A2A34, 0x73202028, 0x8018181E.toInt())
+                glow(sx(w * 0.15f), 0f, w * 0.7f, Color.WHITE.alpha(0.16f))
             }
             WidgetStyle.LIGHT -> {
-                fill(r, radius, LinearGradient(0f, 0f, 0f, h, 0xFFFFFFFF.toInt(), 0xFFF4F4F8.toInt(), Shader.TileMode.CLAMP))
-                glow(r, sx(0f), 0f, maxOf(w, h) * 0.7f, skin.hue.top.alpha(0.10f))
+                wash(0xFFFFFFFF.toInt(), 0xFFF4F4F8.toInt())
+                glow(sx(0f), 0f, m * 0.7f, skin.hue.top.alpha(0.10f))
+            }
+            WidgetStyle.SUNSET -> clipped(r, radius) {
+                wash(0xFF32206B.toInt(), 0xFF8C3483.toInt(), 0xFFE2586C.toInt(), 0xFFFF9B5E.toInt(), stops = floatArrayOf(0f, 0.36f, 0.68f, 1f))
+                glow(sx(w * 0.70f), h * 0.66f, m * 0.48f, 0x99FFE0A0.toInt())
+                // The sun is half gone behind the hills, so that it never sits under a number.
+                val sun = min(w, h) * 0.085f
+                val sy = h * 0.70f
+                fill(RectF(sx(w * 0.70f) - sun, sy - sun, sx(w * 0.70f) + sun, sy + sun), sun, 0x73FFE9B8)
+                hills(0.70f, 0.13f, 0.0f, 0xB3602358.toInt())
+                hills(0.80f, 0.12f, 2.1f, 0xE03A174A.toInt())
+            }
+            WidgetStyle.AURORA -> clipped(r, radius) {
+                wash(0xFF071528.toInt(), 0xFF0A2C3C.toInt(), 0xFF07121F.toInt())
+                stars(26, 0.6f)
+                ribbon(0.52f, 0.50f, 0.3f, 0x8C3DF5A8.toInt())
+                ribbon(0.66f, 0.42f, 1.9f, 0x6632D6E8)
+                ribbon(0.40f, 0.36f, 3.6f, 0x669A6BFF)
+                hills(0.84f, 0.09f, 1.2f, 0xCC040B14.toInt())
+            }
+            WidgetStyle.STARS -> clipped(r, radius) {
+                wash(0xFF05060F.toInt(), 0xFF141440.toInt(), 0xFF33205C.toInt())
+                glow(sx(w * 0.62f), h * 0.38f, m * 0.55f, 0x4D8C7BFF)
+                glow(sx(w * 0.30f), h * 0.62f, m * 0.40f, 0x33FF8FC8)
+                stars(70, 1f)
+                hills(0.86f, 0.10f, 0.7f, 0xD9070716.toInt())
+            }
+            WidgetStyle.GOLD -> {
+                wash(0xFF2B2210.toInt(), 0xFF181309.toInt(), 0xFF0E0B06.toInt())
+                fill(r, radius, LinearGradient(sx(0f), 0f, sx(w), h, intArrayOf(0x00F9DC9A, 0x00F9DC9A, 0x2EF9DC9A, 0x00F9DC9A), floatArrayOf(0f, 0.30f, 0.46f, 0.64f), Shader.TileMode.CLAMP))
+                glow(sx(w * 0.1f), -h * 0.05f, m * 0.6f, 0x40F3C767)
             }
             else -> {
-                fill(r, radius, LinearGradient(0f, 0f, 0f, h, 0xFF232327.toInt(), 0xFF151517.toInt(), Shader.TileMode.CLAMP))
-                glow(r, sx(0f), 0f, maxOf(w, h) * 0.75f, skin.hue.top.alpha(0.22f))
+                wash(0xFF232327.toInt(), 0xFF151517.toInt())
+                glow(sx(0f), 0f, m * 0.75f, skin.hue.top.alpha(0.22f))
             }
         }
-        rim(r, radius)
+        rim(r, this.radius)
+    }
+
+    private inline fun clipped(r: RectF, radius: Float, block: () -> Unit) {
+        canvas.save()
+        if (radius > 0) canvas.clipPath(Path().apply { addRoundRect(r, radius, radius, Path.Direction.CW) })
+        block()
+        canvas.restore()
+    }
+
+    /** A line of hills whose tops lie around [y] of the height; never steeper than the width allows. */
+    private fun hills(y: Float, most: Float, phase: Float, color: Int) {
+        val rise = min(most, most * 0.95f * w / h)
+        val path = Path().apply {
+            moveTo(0f, h)
+            val steps = 28
+            for (i in 0..steps) {
+                val t = i / steps.toFloat()
+                val a = t * 6.2f + phase
+                lineTo(t * w, h * (y - rise * (0.55f * sin(a) + 0.30f * sin(a * 2.3f + 1f) + 0.12f * sin(a * 5.1f))))
+            }
+            lineTo(w, h)
+            close()
+        }
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.color = color
+        canvas.drawPath(path, paint)
+    }
+
+    private fun stars(count: Int, strength: Float) {
+        val random = Random(11)
+        paint.reset()
+        paint.isAntiAlias = true
+        repeat((count * (w * h / 40_000f).coerceIn(0.4f, 3f)).toInt()) {
+            val x = random.nextFloat() * w
+            val y = random.nextFloat() * h
+            val size = 0.35f + random.nextFloat() * random.nextFloat() * 1.1f
+            paint.color = Color.WHITE.alpha((0.35f + random.nextFloat() * 0.6f) * strength)
+            canvas.drawCircle(x, y, size, paint)
+        }
+    }
+
+    /** A curtain of northern light hanging from a wavy hem. */
+    private fun ribbon(y: Float, height: Float, phase: Float, color: Int) {
+        val steps = 40
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.maskFilter = BlurMaskFilter(min(w, h) * 0.035f, BlurMaskFilter.Blur.NORMAL)
+        val wave = { t: Float -> h * (y + 0.10f * sin(t * 5f + phase) + 0.05f * sin(t * 11f + phase * 2)) }
+        val path = Path().apply {
+            moveTo(0f, wave(0f))
+            for (i in 1..steps) lineTo(i * w / steps, wave(i / steps.toFloat()))
+            for (i in steps downTo 0) lineTo(i * w / steps, wave(i / steps.toFloat()) - h * height)
+            close()
+        }
+        paint.shader = LinearGradient(0f, h * (y - height), 0f, h * (y + 0.12f), color.alpha(0f), color, Shader.TileMode.CLAMP)
+        canvas.drawPath(path, paint)
     }
 
     /** The bright top and bottom edge that makes a surface read as glass. */
@@ -113,24 +220,27 @@ class Pen(
         val strength = when (skin.style) {
             WidgetStyle.LIGHT -> 0f
             WidgetStyle.GLASS -> 0.62f
-            WidgetStyle.VIVID -> 0.42f
+            WidgetStyle.VIVID, WidgetStyle.SUNSET -> 0.42f
+            WidgetStyle.GOLD -> 0.80f
+            WidgetStyle.AURORA, WidgetStyle.STARS -> 0.30f
             else -> 0.20f
         }
         if (strength == 0f) return
+        val light = if (skin.style == WidgetStyle.GOLD) 0xFFF3C767.toInt() else Color.WHITE
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1f
         paint.shader = LinearGradient(
             0f, 0f, 0f, h,
-            intArrayOf(Color.WHITE.alpha(strength), Color.WHITE.alpha(strength * 0.18f), Color.WHITE.alpha(strength * 0.14f), Color.WHITE.alpha(strength * 0.55f)),
+            intArrayOf(light.alpha(strength), light.alpha(strength * 0.18f), light.alpha(strength * 0.14f), light.alpha(strength * 0.55f)),
             floatArrayOf(0f, 0.28f, 0.72f, 1f), Shader.TileMode.CLAMP,
         )
         val inset = RectF(r).apply { inset(0.5f, 0.5f) }
         canvas.drawRoundRect(inset, radius - 0.5f, radius - 0.5f, paint)
     }
 
-    private fun glow(clip: RectF, cx: Float, cy: Float, r: Float, color: Int) {
+    private fun glow(clip: RectF, radius: Float, cx: Float, cy: Float, r: Float, color: Int) {
         paint.reset()
         paint.isAntiAlias = true
         paint.isDither = true
@@ -255,16 +365,21 @@ class Pen(
             fill(r, corner, LinearGradient(0f, r.top, 0f, r.bottom, hue.top, hue.bottom, Shader.TileMode.CLAMP))
         }
         val pad = r.width() * 0.21f
-        icon(habitIcon(name), RectF(r).apply { inset(pad, pad) }, Color.WHITE)
+        icon(habitIcon(name), RectF(r).apply { inset(pad, pad) }, if (hue === gold) skin.onAccent else Color.WHITE)
     }
 
     // endregion
     // region Text
 
-    private fun textPaint(size: Float, weight: Int, color: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-        typeface = face
-        fontVariationSettings = "'wght' $weight"
+    /** Setting a variation builds a new font instance, so each weight keeps its paint. */
+    private fun textPaint(size: Float, weight: Int, color: Int): TextPaint = paints.get()!!.getOrPut(weight) {
+        TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+            typeface = typeface(context)
+            fontVariationSettings = "'wght' $weight"
+        }
+    }.apply {
         textSize = size
+        textAlign = Paint.Align.LEFT
         this.color = color
     }
 
@@ -327,6 +442,7 @@ class Pen(
     // endregion
 
     companion object {
+        private val paints = ThreadLocal.withInitial { HashMap<Int, TextPaint>() }
         @Volatile private var cached: Typeface? = null
         fun typeface(context: Context): Typeface =
             cached ?: context.resources.getFont(R.font.vazirmatn).also { cached = it }

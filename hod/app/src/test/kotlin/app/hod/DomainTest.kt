@@ -115,14 +115,19 @@ class DomainTest {
         assertEquals(day("2026-12-31"), x.endDay)
     }
 
-    @Test fun buildFinishedTodayCountsAndEnds() {
+    @Test fun aGoalMetTodayOpensTheWayToTheNextMilestone() {
         val h = build("2026-12-27", goal = 2)
         val x = Progress.of(h, done("2026-12-27", "2026-12-28"), emptyList(), 0, at("2026-12-28T12:00"), kabul)
         assertTrue(x.goalReached)
+        assertTrue(x.choosing)
         assertEquals(2, x.streak)
-        assertEquals(1f, x.fraction)
-        assertEquals(2, x.journey.size)
-        assertEquals(day("2026-12-28"), x.endDay)
+        // The count does not stop at the goal: three days come next.
+        assertEquals(3, x.target)
+        assertEquals(2 / 3f, x.fraction)
+        assertEquals(1, x.remaining)
+        assertEquals(3, x.journey.size)
+        assertEquals(day("2026-12-29"), x.endDay)
+        assertEquals(0, x.daysPastGoal)
     }
 
     @Test fun offDaysDoNotBreakAStreak() {
@@ -172,6 +177,7 @@ class DomainTest {
         assertEquals(listOf(at("2026-12-28T07:15")), all.filterIsInstance<Due.Reminder>().map { it.at })
         assertEquals(listOf(Due.DayTurn(at("2026-12-28T10:30"), 1, 8)), all.filterIsInstance<Due.DayTurn>())
         assertEquals(1, all.count { it is Due.Evening })
+        assertEquals(listOf(at("2026-12-28T18:30")), all.filterIsInstance<Due.Coach>().map { it.at })
         assertEquals(all.sortedBy { it.at }, all)
     }
 
@@ -185,8 +191,8 @@ class DomainTest {
             now = next
             steps++
         }
-        // 06, 08, 12, 17, 18, 21 and midnight.
-        assertEquals(7, steps)
+        // 06, 08, 12, 17, 18, the coach at 18:30, 21 and midnight.
+        assertEquals(8, steps)
     }
 
     @Test fun plannerSkipsUnscheduledDays() {

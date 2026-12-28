@@ -51,8 +51,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Being in front is the moment every background restriction is lifted.
-        HodApp.of(this).engine.poke()
+        // Being in front is the moment every background restriction is lifted. The
+        // opening of the app goes first.
+        HodApp.of(this).engine.poke(after = 1_800)
     }
 
     private fun follow(intent: Intent?) {

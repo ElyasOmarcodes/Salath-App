@@ -5,13 +5,18 @@ import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.hod.data.Backup
+import app.hod.data.HodDb
 import app.hod.data.Prefs
 import app.hod.data.Settings
 import app.hod.domain.DAY_MS
 import app.hod.domain.Habit
 import app.hod.domain.HabitType
+import app.hod.domain.Nudge
+import app.hod.domain.WeekGoal
 import app.hod.engine.ActionReceiver
 import app.hod.engine.Due
 import app.hod.engine.Notifier
@@ -21,6 +26,7 @@ import app.hod.widget.WidgetPainter
 import app.hod.widget.WidgetStore
 import app.hod.widget.WidgetStyle
 import app.hod.widget.Widgets
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,6 +77,83 @@ class AppTest {
         app.repo.tap(id); assertEquals(2, count())
         app.repo.tap(id); assertEquals(0, count())
         app.repo.complete(id); app.repo.complete(id); assertEquals(2, count())
+    }
+
+    /** Phones that already have the first version keep everything when the new one opens their database. */
+    @Test fun theFirstDatabaseIsCarriedOver() = runBlocking {
+        val schema = org.json.JSONObject(File("schemas/app.hod.data.HodDb/1.json").readText()).getJSONObject("database")
+        val file = context.getDatabasePath("old.db").apply { parentFile!!.mkdirs(); delete() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            val tables = schema.getJSONArray("entities")
+            for (i in 0 until tables.length()) {
+                val t = tables.getJSONObject(i)
+                val name = t.getString("tableName")
+                db.execSQL(t.getString("createSql").replace("\${TABLE_NAME}", name))
+                val indices = t.optJSONArray("indices") ?: continue
+                for (k in 0 until indices.length()) db.execSQL(indices.getJSONObject(k).getString("createSql").replace("\${TABLE_NAME}", name))
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
+            db.execSQL("INSERT INTO habit (id,name,type,icon,color,startAt,createdAt,goalDays,daysMask,target,unit,reminders,why,costPerDay,sort,archived) VALUES (7,'old','QUIT','leaf',2,1000,1000,90,127,1,'','','why',2.5,0,0)")
+            db.execSQL("INSERT INTO badge (habitId,days,at,seen) VALUES (7,21,5,1)")
+            db.version = 1
+        }
+        val db = Room.databaseBuilder(context, HodDb::class.java, "old.db").build()
+        val h = db.dao().habitsNow().single()
+        assertEquals("old", h.name)
+        assertEquals(90, h.goalDays)
+        assertFalse(h.endless)
+        assertEquals(21, db.dao().badgesNow().single().days)
+        assertTrue(db.dao().stagesNow().isEmpty())
+        db.close()
+    }
+
+    @Test fun aBackupOfTheFirstVersionStillOpens() {
+        val o = org.json.JSONObject(Demo(System.currentTimeMillis(), Settings()).backup.toJson())
+        o.put("version", 1).remove("stages")
+        o.getJSONArray("habits").let { a -> for (i in 0 until a.length()) a.getJSONObject(i).remove("endless") }
+        val b = Backup.parse(o.toString())!!
+        assertEquals(6, b.habits.size)
+        assertTrue(b.stages.isEmpty() && b.habits.none { it.endless })
+    }
+
+    @Test fun aGoalThatIsMetLeadsToTheNextOne() {
+        runBlocking { app.repo.import(Demo(System.currentTimeMillis(), Settings()).met) }
+        fun x() = runBlocking { app.repo.snapshot().first { it.habit.id == 1L } }
+        assertTrue(x().choosing)
+        val fresh = runBlocking { app.repo.recordBadges() }
+        assertEquals(90, fresh.single { it.habitId == 1L && !it.seen }.days)
+        assertEquals(listOf(40, 90), x().stagesDone.map { it.goal })
+
+        app.notifier.milestone(x(), 90)
+        val shade = shadowOf(context.getSystemService(NotificationManager::class.java))
+        // By its name: the app's own ticks may be posting others at the same time.
+        val n = shade.getNotification("milestone", 1)
+        assertEquals("hod://next/1", shadowOf(n.contentIntent).savedIntent.dataString)
+        assertEquals(2, n.actions.size)
+
+        // Accepted from the shade: the next stage begins, days and marks stay.
+        n.actions[0].actionIntent.send()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        waitUntil("next stage") { x().goal == 180 }
+        assertEquals(90, x().days)
+        assertFalse(x().choosing)
+        assertEquals(90, x().remaining)
+        assertEquals(listOf(40, 90), x().stagesDone.map { it.goal })
+
+        // Pressing the old notification again must not push the goal further.
+        context.sendBroadcast(ActionReceiver.intent(context, ActionReceiver.NEXT_STAGE, 1))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(300)
+        assertEquals(180, x().goal)
+
+        runBlocking { app.repo.goEndless(1) }
+        assertTrue(x().habit.endless)
+        assertEquals(100, x().target)
+        runBlocking { app.repo.setGoal(1, 120) }
+        assertFalse(x().habit.endless)
+        assertEquals(120, x().target)
+        runBlocking { app.repo.delete(1); assertTrue(app.repo.export().stages.none { it.habitId == 1L }) }
     }
 
     @Test fun slipClosesTheRunAndStartsANewOne() = runBlocking {
@@ -149,6 +232,10 @@ class AppTest {
         d.states.forEach { app.notifier.reminder(it) }
         app.notifier.milestone(d.states[0], 18)
         app.notifier.evening(d.states.filter { !it.isQuit })
+        app.notifier.record(d.states[0])
+        app.notifier.stageBegun(d.states[1])
+        for (n in listOf(Nudge.Choose(d.states[0], 1), Nudge.Record(d.states[0], 3), Nudge.Near(d.states[2], 1), Nudge.Return(d.states[3]))) app.notifier.nudge(n)
+        app.notifier.week(WeekGoal.of(d.states, d.states[0].today))
         for (h in 0..3) app.notifier.courage(Due.Courage(System.currentTimeMillis() + h * DAY_MS, h), d.states)
         assertNotNull(app.notifier.guard(emptyList()))
         d.states.forEach { assertNotNull(app.notifier.guard(listOf(it))) }

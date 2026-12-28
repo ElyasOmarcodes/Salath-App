@@ -13,16 +13,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -64,6 +64,7 @@ import app.hod.domain.DayMark
 import app.hod.domain.HabitState
 import app.hod.domain.JourneyCell
 import app.hod.domain.Milestones
+import app.hod.domain.NextStage
 import app.hod.domain.Palette
 import app.hod.domain.epochDay
 import app.hod.domain.smokingRecovery
@@ -79,6 +80,7 @@ import app.hod.ui.components.GlassButton
 import app.hod.ui.components.Glyph
 import app.hod.ui.components.Group
 import app.hod.ui.components.Gutter
+import app.hod.ui.components.LiveClock
 import app.hod.ui.components.Page
 import app.hod.ui.components.Ring
 import app.hod.ui.components.Rolling
@@ -120,7 +122,9 @@ fun DetailScreen(model: AppModel, x: HabitState, open: (String) -> Unit, onBack:
         floating = {
             Menu(
                 menu, { menu = false },
-                listOf(
+                listOfNotNull(
+                    MenuItem(s.changeGoal, R.drawable.ic_target) { raising = true },
+                    if (x.habit.endless) null else MenuItem(s.endless, R.drawable.ib_infinity) { haptics.success(); model.goEndless(x.habit.id) },
                     MenuItem(if (x.habit.archived) s.unarchive else s.archive, R.drawable.ib_archive) { model.archive(x.habit.id, !x.habit.archived) },
                     MenuItem(s.delete, R.drawable.ib_trash, c.red) { deleting = true },
                 ),
@@ -128,9 +132,8 @@ fun DetailScreen(model: AppModel, x: HabitState, open: (String) -> Unit, onBack:
         },
     ) {
         block("hero") { Hero(x, onTap = { if (x.todayCount + 1 >= x.habit.target && !x.doneToday) haptics.success(); model.tap(x.habit.id, x.today) }, onSos = { open("sos/${x.habit.id}") }) }
-        if (x.goalReached) {
-            block("raise", top = 14.dp) { BigButton(s.extendGoal, icon = R.drawable.ic_mountains, color = mark) { raising = true } }
-        }
+        if (x.choosing) block("raise", top = 14.dp) { NextCard(x, { open("next/${x.habit.id}") }) { goal -> haptics.success(); model.setGoal(x.habit.id, goal) } }
+        block("rank", top = 14.dp) { RankStrip(x) { open("stages/${x.habit.id}") } }
         block("stats", top = 14.dp) { Stats(x) }
         if (x.habit.why.isNotBlank()) {
             block("why", top = 14.dp) {
@@ -150,10 +153,10 @@ fun DetailScreen(model: AppModel, x: HabitState, open: (String) -> Unit, onBack:
         block("map") { JourneyCard(x) }
         section(s.milestones)
         item("medals") {
-            val all = remember(x.goal) { Milestones.forGoal(x.goal).filter { it <= maxOf(x.goal, 40) || it <= x.best } }
+            val all = remember(x.goal, x.target, x.reached) { Milestones.forGoal(x.goal).filter { it <= maxOf(x.goal, x.target, 40) || it <= x.reached } }
             val list = rememberLazyListState((all.indexOfFirst { it > x.days } - 1).coerceAtLeast(0))
             LazyRow(state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(all) { d -> Medal(d, maxOf(x.days, if (x.isQuit) x.best else 0) >= d, medalHue(d)) }
+                items(all) { d -> Medal(d, x.reached >= d, medalHue(d)) }
             }
         }
         if (x.isQuit && (x.habit.icon == "cigarette_slash" || x.habit.icon == "cigarette")) {
@@ -180,7 +183,7 @@ fun DetailScreen(model: AppModel, x: HabitState, open: (String) -> Unit, onBack:
 
     if (slipping) SlipSheet(x, { slipping = false }) { at, trigger -> model.slip(x.habit.id, at, trigger) }
     if (deleting) ConfirmSheet(s.deleteTitle, s.deleteBody, s.delete, { deleting = false }) { onBack(); model.delete(x.habit.id) }
-    if (raising) GoalSheet(x.goal, { raising = false }) { model.setGoal(x.habit.id, it) }
+    if (raising) GoalSheet(if (x.goal > x.days) x.goal else NextStage.big(x.days), { raising = false }, from = x.days + 1) { model.setGoal(x.habit.id, it) }
 }
 
 @Composable
@@ -192,19 +195,19 @@ private fun Hero(x: HabitState, onTap: () -> Unit, onSos: () -> Unit) {
         Modifier.fillMaxWidth().vivid(Color(hue.top), Color(hue.bottom)).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val now = if (x.isQuit) rememberSeconds() else x.now
-        val elapsed = (now - x.habit.startAt).coerceAtLeast(0)
-        val days = if (x.isQuit) (elapsed / DAY_MS).toInt() else x.days
+        val now = rememberSeconds()
+        val clean by remember(x.habit.startAt) { derivedStateOf { ((now.value - x.habit.startAt).coerceAtLeast(0) / DAY_MS).toInt() } }
+        val days = if (x.isQuit) clean else x.days
         Ring(x.fraction, white, white, Modifier.size(212.dp), 15.dp, white.copy(alpha = 0.22f)) {
             Column(Modifier.offset(y = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Glyph(habitIcon(x.habit.icon), 24.dp, white.copy(alpha = 0.9f))
                 Rolling(s.num(days), Type.number(if (days >= 1000) 50 else 66), color = white)
                 // The digits' line leaves room for descenders they do not have.
-                Txt(s.ofDays(x.goal), Type.sub, Modifier.offset(y = (-9).dp), white.copy(alpha = 0.85f))
+                Txt(s.ofDays(x.target), Type.sub, Modifier.offset(y = (-9).dp), white.copy(alpha = 0.85f))
             }
         }
         Gap(12.dp)
-        if (x.isQuit) Rolling(s.hms(elapsed % DAY_MS / 1000), Type.number(34), color = white)
+        if (x.isQuit) LiveClock(x.habit.startAt, now, Type.number(34), color = white)
         else Txt(if (x.streak > 0) s.streak(x.streak) else s.noStreak, Type.title2, color = white)
         Gap(4.dp)
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -379,12 +382,12 @@ private fun MonthCard(x: HabitState, onTap: (Long) -> Unit) {
                         val state = x.mark(day)
                         val editable = !x.isQuit && day in x.startDay..x.today
                         Box(Modifier.weight(1f).height(44.dp).then(if (editable) Modifier.tap(scale = 0.85f) { onTap(day) } else Modifier), Alignment.Center) {
-                            val base = Modifier.size(36.dp).clip(CircleShape)
+                            val base = Modifier.size(36.dp)
                             Box(
                                 when {
-                                    state == DayMark.DONE -> base.background(mark)
-                                    state == DayMark.PARTIAL -> base.background(mark.copy(alpha = 0.25f))
-                                    state == DayMark.MISSED -> base.background(c.fill)
+                                    state == DayMark.DONE -> base.background(mark, CircleShape)
+                                    state == DayMark.PARTIAL -> base.background(mark.copy(alpha = 0.25f), CircleShape)
+                                    state == DayMark.MISSED -> base.background(c.fill, CircleShape)
                                     else -> base
                                 },
                                 Alignment.Center,

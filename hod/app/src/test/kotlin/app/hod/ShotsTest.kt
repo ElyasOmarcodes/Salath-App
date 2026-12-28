@@ -8,20 +8,19 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.test.core.app.ApplicationProvider
 import app.hod.core.Strings
 import app.hod.data.Lang
 import app.hod.data.Settings
 import app.hod.data.ThemeMode
+import app.hod.domain.Reward
 import app.hod.ui.AppModel
 import app.hod.ui.Root
 import app.hod.ui.theme.nightPages
@@ -57,12 +56,12 @@ abstract class Shots {
 
     @Before fun fresh() { app.prefs.update { Settings() }; nightPages.intValue = 0 }
 
-    protected fun start(settings: Settings, demo: Boolean = true, celebrate: Boolean = false) {
+    protected fun start(settings: Settings, demo: Boolean = true, celebrate: Boolean = false, met: Boolean = false) {
         app.prefs.update { settings }
         s = Strings(settings)
         suffix = if (settings.theme == ThemeMode.DARK) "-dark" else ""
         if (demo) runBlocking {
-            app.repo.import(Demo(System.currentTimeMillis(), settings).backup)
+            app.repo.import(Demo(System.currentTimeMillis(), settings).let { if (met) it.met else it.backup })
             app.repo.recordBadges(celebrate)
         }
         model = AppModel(app)
@@ -118,6 +117,57 @@ abstract class Shots {
 
 class WalkLightTest : Shots() { @Test fun walk() = walk(light) }
 class WalkDarkTest : Shots() { @Test fun walk() = walk(dark) }
+
+/** What follows a goal. */
+class StageShotsTest : Shots() {
+    private fun habit(id: Long) = runBlocking { app.repo.snapshot().first { it.habit.id == id } }
+
+    @Test fun theGoalIsCelebratedAndTheNextOneChosen() {
+        start(light, celebrate = true, met = true); shot("25-goal")
+        scroll(1); shot("26-goal-2")
+        tapText(s.accept(180)); settle()
+        assertEquals(180, habit(1).goal)
+        assertEquals("the page is gone", 0, compose.onAllNodes(hasText(s.stageTitle)).fetchSemanticsNodes().size)
+    }
+
+    @Test fun theQuestionStaysOpenUntilItIsAnswered() {
+        start(light, met = true); shot("27-today-next")
+        tapText(s.otherWays); shot("28-next")
+        scroll(1); shot("28-next-2")
+        tapText(s.chooseOwn); shot("28-next-own")
+        tapText(s.close); tapText(s.endless); settle(); shot("27-today-endless")
+        assertEquals(true, habit(1).habit.endless)
+        assertEquals("no question any more", 0, compose.onAllNodes(hasText(s.otherWays)).fetchSemanticsNodes().size)
+    }
+
+    @Test fun theMountain() {
+        start(light, met = true)
+        model.link.value = android.net.Uri.parse("hod://stages/1"); settle(); shot("29-mountain")
+        scroll(2); shot("29-mountain-end")
+        model.link.value = android.net.Uri.parse("hod://habit/1"); settle(); shot("13-detail-met")
+        scroll(1); shot("13-detail-met-2")
+    }
+
+    @Test fun theMountainAtNight() {
+        start(dark)
+        model.link.value = android.net.Uri.parse("hod://stages/1"); settle(); shot("29-mountain")
+        // The question about a goal that is not met leads to the habit itself.
+        model.link.value = android.net.Uri.parse("hod://next/3"); settle(); settle(); shot("28-next-stale")
+        assertEquals(0, compose.onAllNodes(hasText(s.stageTitle)).fetchSemanticsNodes().size)
+        assertEquals(true, compose.onAllNodes(hasText(habit(3).habit.name)).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test fun earnedLooks() {
+        start(light)
+        tapText(s.widgets, last = true)
+        val looks = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and hasAnyDescendant(hasText(s.reward(Reward.GOLD)))
+        val row = compose.onAllNodes(looks).onLast().fetchSemanticsNode()
+        compose.runOnUiThread { row.config[SemanticsActions.ScrollBy].action!!.invoke(2000f, 0f) }
+        settle(); shot("06-widgets-looks")
+        tapText(s.reward(Reward.GOLD)); shot("06-widgets-gold")
+        tapText(s.reward(Reward.SUNSET)); shot("06-widgets-sunset")
+    }
+}
 
 class ShotsTest : Shots() {
     @Test fun detail() {

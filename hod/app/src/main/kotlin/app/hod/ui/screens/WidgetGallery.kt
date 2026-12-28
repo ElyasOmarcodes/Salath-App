@@ -1,8 +1,7 @@
 package app.hod.ui.screens
 
 import android.widget.Toast
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -10,8 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -32,19 +32,27 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.hod.HodApp
 import app.hod.R
-import app.hod.core.habitIcon
 import app.hod.data.Settings
+import app.hod.domain.DAY_MS
 import app.hod.domain.HabitState
 import app.hod.domain.Palette
+import app.hod.ui.components.Bar
 import app.hod.ui.components.Card
 import app.hod.ui.components.Cell
 import app.hod.ui.components.Chip
@@ -59,8 +67,10 @@ import app.hod.ui.glass.tap
 import app.hod.ui.theme.Hod
 import app.hod.ui.theme.Txt
 import app.hod.ui.theme.Type
+import app.hod.widget.Clock
+import app.hod.widget.Painted
+import app.hod.widget.Side
 import app.hod.widget.WidgetConfig
-import app.hod.widget.WidgetData
 import app.hod.widget.WidgetKind
 import app.hod.widget.WidgetPainter
 import app.hod.widget.WidgetStyle
@@ -74,6 +84,7 @@ fun WidgetGallery(states: List<HabitState>, settings: Settings, problems: Int, b
     val context = LocalContext.current
     var habitId by rememberSaveable { mutableLongStateOf(0L) }
     var style by rememberSaveable { mutableStateOf<WidgetStyle?>(null) }
+    val best = bestDays(states)
 
     Page(s.widgets, bottom = bottom, glow = Triple(Color(0xFF3D9BFF), Color(0xFFC46BFF), Color(0xFF22BFA6))) {
         block("always") {
@@ -84,7 +95,13 @@ fun WidgetGallery(states: List<HabitState>, settings: Settings, problems: Int, b
                 )
             })
         }
-        block("options", top = 14.dp) { WidgetOptions(states, habitId, style, { habitId = it }) { style = it } }
+        block("options", top = 14.dp) { WidgetOptions(states, habitId, style, best, { habitId = it }) { style = it } }
+        block("hint", top = 10.dp) {
+            Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(R.drawable.ic_sparkle, 15.dp, Hod.colors.accent)
+                Txt(s.widgetSizes, Type.note, Modifier.padding(start = 8.dp), Hod.colors.soft)
+            }
+        }
         WidgetKind.entries.forEach { kind ->
             block(kind.name, top = 16.dp) {
                 Card(padding = 0.dp) {
@@ -97,7 +114,9 @@ fun WidgetGallery(states: List<HabitState>, settings: Settings, problems: Int, b
                             }
                             Box(
                                 Modifier.padding(start = 10.dp).tap(scale = 0.92f, label = s.addToHome) {
-                                    if (!Widgets.pin(context, kind, WidgetConfig(habitId, style), Widgets.data(states, settings, System.currentTimeMillis()))) Toast.makeText(context, s.pinUnsupported, Toast.LENGTH_LONG).show()
+                                    val locked = style?.reward?.takeIf { it.days > best }
+                                    if (locked != null) Toast.makeText(context, s.rewardLocked(locked), Toast.LENGTH_LONG).show()
+                                    else if (!Widgets.pin(context, kind, WidgetConfig(habitId, style), Widgets.data(states, settings, System.currentTimeMillis()))) Toast.makeText(context, s.pinUnsupported, Toast.LENGTH_LONG).show()
                                 }.size(44.dp).background(Hod.colors.accent, CircleShape), Alignment.Center,
                             ) { Glyph(R.drawable.ib_plus, 19.dp, Color.White, label = s.addToHome) }
                         }
@@ -108,9 +127,16 @@ fun WidgetGallery(states: List<HabitState>, settings: Settings, problems: Int, b
     }
 }
 
+/** The most days any habit ever had. It opens looks, and they stay open whatever happens after. */
+@Composable
+fun bestDays(states: List<HabitState>): Int {
+    val prefs = HodApp.of(LocalContext.current).prefs
+    return remember(states) { maxOf(prefs.topDays, states.maxOfOrNull { it.reached } ?: 0) }
+}
+
 /** Which habit and which look; shared by the gallery and the launcher's own configuration screen. */
 @Composable
-fun WidgetOptions(states: List<HabitState>, habitId: Long, style: WidgetStyle?, onHabit: (Long) -> Unit, onStyle: (WidgetStyle?) -> Unit) {
+fun WidgetOptions(states: List<HabitState>, habitId: Long, style: WidgetStyle?, best: Int, onHabit: (Long) -> Unit, onStyle: (WidgetStyle?) -> Unit) {
     val s = Hod.s
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         if (states.isNotEmpty()) {
@@ -122,6 +148,19 @@ fun WidgetOptions(states: List<HabitState>, habitId: Long, style: WidgetStyle?, 
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             val all = listOf(null to s.auto, WidgetStyle.VIVID to s.vivid, WidgetStyle.GLASS to s.clear, WidgetStyle.LIGHT to s.light, WidgetStyle.DARK to s.dark)
             all.forEach { (k, name) -> Chip(name, style == k) { onStyle(k) } }
+            WidgetStyle.entries.forEach { k -> k.reward?.let { r -> Chip(s.reward(r), style == k, icon = if (r.days > best) R.drawable.ic_lock else null) { onStyle(k) } } }
+        }
+        // A look that is not earned yet may be tried on, with the way to it underneath.
+        style?.reward?.takeIf { it.days > best }?.let { r ->
+            Column(Modifier.fillMaxWidth().background(Hod.colors.card, CardShape).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(R.drawable.ic_lock, 16.dp, Hod.colors.orange)
+                    Txt(s.rewardLocked(r), Type.sub, Modifier.weight(1f).padding(horizontal = 9.dp))
+                    Txt("\u2066${s.num(best)} / ${s.num(r.days)}\u2069", Type.sub, color = Hod.colors.soft)
+                }
+                Gap(9.dp)
+                Bar(best / r.days.toFloat(), Hod.colors.orange, Hod.colors.fill, height = 6.dp)
+            }
         }
     }
 }
@@ -129,30 +168,44 @@ fun WidgetOptions(states: List<HabitState>, habitId: Long, style: WidgetStyle?, 
 /** The real painter's output on a piece of wallpaper, seconds and all. */
 @Composable
 fun WidgetStage(kind: WidgetKind, config: WidgetConfig, states: List<HabitState>, settings: Settings) {
-    val shownH = if (kind.hCells >= 3) 250.dp else if (kind.hCells == 1) 86.dp else 158.dp
-    Box(Modifier.fillMaxWidth().clip(CardShape).drawBehind { wallpaper(kind.ordinal) }.padding(vertical = 26.dp), Alignment.Center) {
-        val now = if (kind == WidgetKind.LIVE || kind == WidgetKind.PILL) rememberSeconds() / 1000 * 1000 else states.firstOrNull()?.now ?: 0L
-        WidgetPicture(kind, config, states, settings, now, Modifier.padding(horizontal = 16.dp).height(shownH))
+    Box(Modifier.fillMaxWidth().clip(CardShape).drawBehind { wallpaper(kind.ordinal) }.padding(vertical = 26.dp, horizontal = 16.dp), Alignment.Center) {
+        val context = LocalContext.current
+        val density = LocalDensity.current.density
+        val dark = Hod.colors.dark
+        val s = Hod.s
+        val data = remember(states, settings) { Widgets.data(states, settings, states.firstOrNull()?.now ?: 0L) }
+        val painted by produceState<Painted?>(null, kind, config, data, dark) {
+            value = withContext(Dispatchers.Default) { WidgetPainter.paint(context, kind, config, data, kind.previewW.toFloat(), kind.previewH.toFloat(), density, 24f, dark) }
+        }
+        Box(Modifier.widthIn(max = kind.previewW.dp).aspectRatio(kind.previewW / kind.previewH.toFloat()).semantics { contentDescription = kind.title(s) }) {
+            painted?.let { p ->
+                Image(remember(p) { p.bitmap.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                p.clock?.let { Seconds(it, data.habit(config.habitId)?.habit?.startAt ?: 0L, kind.previewW.toFloat()) }
+            }
+        }
     }
 }
 
+/** The running seconds over the picture, where the launcher would put them. */
 @Composable
-private fun WidgetPicture(kind: WidgetKind, config: WidgetConfig, states: List<HabitState>, settings: Settings, now: Long, modifier: Modifier) {
-    val context = LocalContext.current
-    val density = LocalDensity.current.density
-    val dark = Hod.colors.dark
-    val data = remember(states, settings, now) { Widgets.data(states.map { it.copy(now = maxOf(now, it.now)) }, settings, now) }
-    val image by produceState<ImageBitmap?>(null, kind, config, data, dark) { value = paint(context, kind, config, data, density, dark) }
-    val shape = kind.previewW.dp
-    Box(modifier.widthIn(max = shape), Alignment.Center) {
-        image?.let { Image(it, kind.title(Hod.s), contentScale = ContentScale.Fit) } ?: Box(Modifier.size(shape, kind.previewH.dp))
+private fun Seconds(clock: Clock, startAt: Long, width: Float) {
+    val s = Hod.s
+    val now = rememberSeconds()
+    val measurer = rememberTextMeasurer(1)
+    val font = Type.head.fontFamily
+    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+        val k = size.width / width
+        val text = s.hms((now.value - startAt).coerceAtLeast(0) % DAY_MS / 1000)
+        val style = TextStyle(Color(clock.color), (clock.size * k).toSp(), FontWeight(500), fontFamily = font)
+        val line = measurer.measure(text, style, softWrap = false, maxLines = 1)
+        val x = when (clock.side) {
+            Side.LEFT -> clock.rect.left * k
+            Side.RIGHT -> clock.rect.right * k - line.size.width
+            Side.CENTER -> clock.rect.centerX() * k - line.size.width / 2f
+        }
+        drawText(line, topLeft = Offset(x, clock.rect.centerY() * k - line.size.height / 2f))
     }
 }
-
-private suspend fun paint(context: android.content.Context, kind: WidgetKind, config: WidgetConfig, data: WidgetData, density: Float, dark: Boolean) =
-    withContext(Dispatchers.Default) {
-        WidgetPainter.paint(context, kind, config, data, kind.previewW.toFloat(), kind.previewH.toFloat(), density, 24f, dark, stillClock = true).bitmap.asImageBitmap()
-    }
 
 /** Dusk over soft hills, a different hour for every widget. */
 private fun DrawScope.wallpaper(seed: Int) {

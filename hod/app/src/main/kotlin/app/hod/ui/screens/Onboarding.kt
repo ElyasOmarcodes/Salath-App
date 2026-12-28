@@ -39,7 +39,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -193,7 +192,7 @@ private fun Pick(picks: MutableList<Template>) {
                 Row(
                     Modifier.weight(1f).tap(scale = 0.95f) { if (on) picks.remove(t) else picks.add(t) }
                         .semantics { toggleableState = if (on) ToggleableState.On else ToggleableState.Off }
-                        .height(76.dp).clip(shape).background(c.card)
+                        .height(76.dp).background(c.card, shape)
                         .then(if (on) Modifier.border(2.dp, hue.mark(c.dark), shape) else Modifier).padding(horizontal = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

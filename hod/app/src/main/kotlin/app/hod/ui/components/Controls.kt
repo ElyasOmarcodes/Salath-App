@@ -35,8 +35,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -72,6 +70,8 @@ import app.hod.ui.theme.Type
 import app.hod.ui.theme.brush
 import app.hod.ui.theme.rememberHaptics
 
+private val Sheen = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent))
+
 @Composable
 fun BigButton(
     text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, color: Color = Hod.colors.accent,
@@ -80,12 +80,7 @@ fun BigButton(
     Row(
         modifier.tap(enabled, 0.97f, onClick = onClick).fillMaxWidth().heightIn(min = 54.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
-            .clip(CircleShape).background(color)
-            .drawWithContent {
-                drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent)))
-                drawContent()
-                rim(CircleShape, dark = true, tinted = true)
-            }
+            .background(color, CircleShape).background(Sheen, CircleShape).rim(CircleShape)
             .padding(horizontal = 22.dp, vertical = 11.dp),
         Arrangement.Center, Alignment.CenterVertically,
     ) {
@@ -97,7 +92,7 @@ fun BigButton(
 @Composable
 fun SoftButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, color: Color = Hod.colors.ink, onClick: () -> Unit) {
     Row(
-        modifier.tap(scale = 0.97f, onClick = onClick).fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape).background(Hod.colors.fill)
+        modifier.tap(scale = 0.97f, onClick = onClick).fillMaxWidth().heightIn(min = 52.dp).background(Hod.colors.fill, CircleShape)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         Arrangement.Center, Alignment.CenterVertically,
     ) {
@@ -107,26 +102,30 @@ fun SoftButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: I
 }
 
 @Composable
-fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, color: Color = Hod.colors.accent, onClick: () -> Unit) {
+fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, color: Color = Hod.colors.accent, @DrawableRes icon: Int? = null, onClick: () -> Unit) {
     val c = Hod.colors
     val bg by animateColorAsState(if (selected) color else c.fill, label = "chip")
     Box(
-        modifier.tap(scale = 0.94f, role = Role.RadioButton, onClick = onClick).heightIn(min = 38.dp).clip(CircleShape).background(bg)
+        modifier.tap(scale = 0.94f, role = Role.RadioButton, onClick = onClick).heightIn(min = 38.dp).background(bg, CircleShape)
             .semantics { this.toggleableState = if (selected) ToggleableState.On else ToggleableState.Off }
             .padding(horizontal = 15.dp, vertical = 7.dp),
         Alignment.Center,
-    ) { Txt(text, Type.sub, color = if (selected) Color.White else c.ink, maxLines = 1) }
+    ) {
+        val ink = if (selected) Color.White else c.ink
+        if (icon == null) Txt(text, Type.sub, color = ink, maxLines = 1)
+        else Row(verticalAlignment = Alignment.CenterVertically) {
+            Glyph(icon, 13.dp, ink.copy(alpha = 0.6f))
+            Txt(text, Type.sub, Modifier.padding(start = 6.dp), ink, maxLines = 1)
+        }
+    }
 }
 
 /** The icon tile that stands for a habit everywhere. */
 @Composable
 fun IconTile(@DrawableRes icon: Int, hue: Hue, size: Dp = 40.dp, modifier: Modifier = Modifier) {
-    val shape = smooth(size * 0.3f)
+    val shape = remember(size) { smooth(size * 0.3f) }
     Box(
-        modifier.size(size).clip(shape).background(hue.brush).drawWithContent {
-            drawContent()
-            rim(shape, dark = true, tinted = true)
-        },
+        modifier.size(size).background(remember(hue) { hue.brush }, shape).rim(shape),
         Alignment.Center,
     ) { Glyph(icon, size * 0.56f, Color.White) }
 }
@@ -135,7 +134,7 @@ fun IconTile(@DrawableRes icon: Int, hue: Hue, size: Dp = 40.dp, modifier: Modif
 
 @Composable
 fun Card(modifier: Modifier = Modifier, padding: Dp = 18.dp, content: @Composable () -> Unit) {
-    Box(modifier.fillMaxWidth().clip(CardShape).background(Hod.colors.card).padding(padding)) { content() }
+    Box(modifier.fillMaxWidth().background(Hod.colors.card, CardShape).padding(padding)) { content() }
 }
 
 /** An inset grouped list. Rows are separated by hairlines that line up with their text. */
@@ -144,7 +143,7 @@ fun Group(header: String? = null, footer: String? = null, modifier: Modifier = M
     val c = Hod.colors
     Column(modifier.fillMaxWidth()) {
         if (header != null) Txt(header, Type.sub, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp).semantics { heading() }, c.soft)
-        Column(Modifier.fillMaxWidth().clip(CardShape).background(c.card)) {
+        Column(Modifier.fillMaxWidth().background(c.card, CardShape)) {
             rows.forEachIndexed { i, row ->
                 if (i > 0) Box(Modifier.fillMaxWidth().padding(start = inset, end = 16.dp).height(0.7.dp).background(c.line))
                 row()
@@ -190,7 +189,7 @@ fun Switch(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
     val x by animateDpAsState(if (on) 22.dp else 0.dp, spring(0.72f, 480f), label = "thumb")
     val s = Hod.s
     Box(
-        Modifier.size(64.dp, 30.dp).clip(CircleShape).background(track)
+        Modifier.size(64.dp, 30.dp).background(track, CircleShape)
             .clickable(source, null, role = Role.Switch) { haptics.tap(); onChange(!on) }
             .semantics { contentDescription = label; stateDescription = if (on) s.on else s.off; toggleableState = if (on) ToggleableState.On else ToggleableState.Off }
             .padding(2.5.dp),
@@ -227,8 +226,8 @@ fun GlassSlider(value: Float, label: String, modifier: Modifier = Modifier, onDo
         Alignment.CenterStart,
     ) {
         val room = maxWidth - 38.dp
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(c.fill))
-        Box(Modifier.width(room * value + 19.dp).height(6.dp).clip(CircleShape).background(c.accent))
+        Box(Modifier.fillMaxWidth().height(6.dp).background(c.fill, CircleShape))
+        Box(Modifier.width(room * value + 19.dp).height(6.dp).background(c.accent, CircleShape))
         Box(
             Modifier.offset(x = room * value).graphicsLayer { scaleX = grow; scaleY = grow }.size(38.dp, 25.dp)
                 .shadow(4.dp, CircleShape).background(Color.White.copy(alpha = if (held) 0.86f else 1f), CircleShape)
@@ -242,7 +241,7 @@ fun Segments(options: List<String>, selected: Int, modifier: Modifier = Modifier
     val c = Hod.colors
     val haptics = rememberHaptics()
     val at by animateFloatAsState(selected.toFloat(), spring(0.78f, 420f), label = "segment")
-    BoxWithConstraints(modifier.fillMaxWidth().height(40.dp).clip(CircleShape).background(c.fill).padding(3.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth().height(40.dp).background(c.fill, CircleShape).padding(3.dp)) {
         val cell = maxWidth / options.size
         Box(
             Modifier.offset(x = cell * at).width(cell).fillMaxHeight().shadow(2.dp, CircleShape)
@@ -284,7 +283,7 @@ fun Field(
 fun Stepper(value: Int, range: IntRange, label: String, onChange: (Int) -> Unit) {
     val c = Hod.colors
     val s = Hod.s
-    Row(Modifier.clip(CircleShape).background(c.fill).semantics { stateDescription = s.num(value); contentDescription = label }, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.background(c.fill, CircleShape).semantics { stateDescription = s.num(value); contentDescription = label }, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.tap(value > range.first) { onChange(value - 1) }.size(44.dp, 36.dp), Alignment.Center) { Glyph(R.drawable.ib_minus, 15.dp, if (value > range.first) c.ink else c.faint, label = "−") }
         Txt(s.num(value), Type.head, Modifier.width(34.dp), align = TextAlign.Center)
         Box(Modifier.tap(value < range.last) { onChange(value + 1) }.size(44.dp, 36.dp), Alignment.Center) { Glyph(R.drawable.ib_plus, 15.dp, if (value < range.last) c.ink else c.faint, label = "+") }

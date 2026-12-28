@@ -8,8 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import app.hod.HodApp
+import app.hod.domain.Badge
+import app.hod.domain.NextStage
 import app.hod.widget.WidgetStore
-import app.hod.widget.Widgets
 import kotlinx.coroutines.launch
 
 class AlarmReceiver : BroadcastReceiver() {
@@ -41,10 +42,16 @@ class ActionReceiver : BroadcastReceiver() {
         app.scope.launch {
             try {
                 when (intent.action) {
-                    TOGGLE -> app.repo.tap(id)
+                    TOGGLE -> cheer(app, id, app.repo.tap(id))
                     COMPLETE -> {
                         app.notifier.cancel(id)
-                        app.repo.complete(id)
+                        app.notifier.cancelStage(id)
+                        cheer(app, id, app.repo.complete(id))
+                    }
+                    NEXT_STAGE -> {
+                        val days = app.repo.snapshot().firstOrNull { it.habit.id == id && it.choosing }?.days
+                        if (days != null) app.repo.setGoal(id, NextStage.big(days))
+                        app.repo.snapshot().firstOrNull { it.habit.id == id }?.let(app.notifier::stageBegun)
                     }
                     SNOOZE -> {
                         app.notifier.cancel(id)
@@ -64,6 +71,12 @@ class ActionReceiver : BroadcastReceiver() {
         }
     }
 
+    /** The app is closed when a widget is tapped, so a milestone reached that way is told in the shade. */
+    private suspend fun cheer(app: HodApp, id: Long, new: List<Badge>) {
+        val badge = new.lastOrNull { it.habitId == id && !it.seen } ?: return
+        app.repo.snapshot().firstOrNull { it.habit.id == id }?.let { app.notifier.milestone(it, badge.days) }
+    }
+
     private fun snooze(context: Context, id: Long) {
         val pi = PendingIntent.getBroadcast(context, 0, intent(context, REMIND, id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         context.getSystemService(AlarmManager::class.java)
@@ -75,6 +88,7 @@ class ActionReceiver : BroadcastReceiver() {
         const val COMPLETE = "app.hod.COMPLETE"
         const val SNOOZE = "app.hod.SNOOZE"
         const val REMIND = "app.hod.REMIND"
+        const val NEXT_STAGE = "app.hod.NEXT_STAGE"
         const val NEXT_QUOTE = "app.hod.NEXT_QUOTE"
         const val PINNED = "app.hod.PINNED"
 

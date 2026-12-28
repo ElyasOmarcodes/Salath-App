@@ -80,13 +80,14 @@ fun ConfirmSheet(title: String, body: String, action: String, onClose: () -> Uni
 }
 
 @Composable
-fun GoalSheet(goal: Int, onClose: () -> Unit, onPick: (Int) -> Unit) {
+fun GoalSheet(goal: Int, onClose: () -> Unit, from: Int = 1, onPick: (Int) -> Unit) {
     val s = Hod.s
-    val options = remember(s) { (1..1095).toList() }
-    val labels = remember(s) { options.map { s.days(it) } }
-    var days by remember { mutableIntStateOf(goal.coerceIn(1, 1095)) }
+    // A goal that is already behind is no goal, so the wheel may start later than one.
+    val options = remember(s, from) { (from..maxOf(from, 1) + 1094).toList() }
+    val labels = remember(options) { options.map { s.days(it) } }
+    var days by remember { mutableIntStateOf(goal.coerceIn(options.first(), options.last())) }
     Sheet(s.howLong, onClose, { onPick(days) }) {
-        WheelRow { Wheel(labels, days - 1, s.howLong, Modifier.fillMaxWidth()) { days = options[it] } }
+        WheelRow { Wheel(labels, days - from, s.howLong, Modifier.fillMaxWidth()) { days = options[it] } }
         Gap(10.dp)
         Txt(s.goalHint, Type.note, Modifier.fillMaxWidth().padding(horizontal = 12.dp), Hod.colors.soft, TextAlign.Center)
     }

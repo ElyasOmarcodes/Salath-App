@@ -1,4 +1,6 @@
+# Compiled ahead of time instead of being interpreted on first use: this app's own
+# screens and the glass library. Compose brings rules of its own.
 HSPLapp/hod/**->**(**)**
 Lapp/hod/**;
-HSPLcom/kyant/backdrop/**->**(**)**
-Lcom/kyant/backdrop/**;
+HSPLcom/kyant/**->**(**)**
+Lcom/kyant/**;

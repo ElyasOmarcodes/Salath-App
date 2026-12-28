@@ -109,6 +109,9 @@ val LocalStrings = staticCompositionLocalOf<Strings> { error("No strings") }
 val LocalSettings = compositionLocalOf { Settings() }
 val LocalInk = compositionLocalOf { Color.Unspecified }
 
+/** False on a page that is kept ready but cannot be seen: its clocks stand still. */
+val LocalShown = compositionLocalOf { true }
+
 /** Shorthand for the ambient design tokens. */
 object Hod {
     val colors: Colors @Composable get() = LocalColors.current
@@ -173,9 +176,12 @@ fun Txt(
 val nightPages = mutableIntStateOf(0)
 
 @Composable
-fun WhiteSystemBars() = DisposableEffect(Unit) {
-    nightPages.intValue++
-    onDispose { nightPages.intValue-- }
+fun WhiteSystemBars() {
+    val shown = LocalShown.current
+    DisposableEffect(shown) {
+        if (shown) nightPages.intValue++
+        onDispose { if (shown) nightPages.intValue-- }
+    }
 }
 
 /** Haptics that respect the setting. */

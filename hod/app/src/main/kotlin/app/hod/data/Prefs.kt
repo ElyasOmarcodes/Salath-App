@@ -25,6 +25,9 @@ data class Settings(
     val courageTimes: List<Int> = listOf(8 * 60, 17 * 60),
     val evening: Boolean = true,
     val eveningAt: Int = 21 * 60,
+    /** Asks about the next stage, cheers for records and sums up the week. */
+    val coach: Boolean = true,
+    val coachAt: Int = 18 * 60 + 30,
     /** Keeps the live notification and its service running. */
     val guard: Boolean = true,
     /** How often widgets move on to the next line, in hours. */
@@ -58,6 +61,8 @@ class Prefs(context: Context) {
             putString("courageTimes", next.courageTimes.joinToString(","))
             putBoolean("evening", next.evening)
             putInt("eveningAt", next.eveningAt)
+            putBoolean("coach", next.coach)
+            putInt("coachAt", next.coachAt)
             putBoolean("guard", next.guard)
             putInt("quoteHours", next.quoteHours)
             putString("favorites", next.favorites.joinToString(","))
@@ -82,11 +87,18 @@ class Prefs(context: Context) {
             courageTimes = ints("courageTimes") ?: d.courageTimes,
             evening = sp.getBoolean("evening", d.evening),
             eveningAt = sp.getInt("eveningAt", d.eveningAt),
+            coach = sp.getBoolean("coach", d.coach),
+            coachAt = sp.getInt("coachAt", d.coachAt),
             guard = sp.getBoolean("guard", d.guard),
             quoteHours = sp.getInt("quoteHours", d.quoteHours).coerceIn(1, 24),
             favorites = ints("favorites")?.toSet() ?: d.favorites,
         )
     }
+
+    /** The most days any habit ever reached. Looks earned with it stay open even if the habit is deleted. */
+    var topDays: Int
+        get() = sp.getInt("topDays", 0)
+        set(value) { if (value > topDays) sp.edit { putInt("topDays", value) } }
 
     /** The last instant whose scheduled events have been handled. */
     var lastTick: Long

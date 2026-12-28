@@ -5,7 +5,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -46,6 +45,7 @@ import app.hod.domain.Badge
 import app.hod.domain.HabitState
 import app.hod.domain.Milestones
 import app.hod.domain.Palette
+import app.hod.domain.dayFraction
 import app.hod.domain.weekIndex
 import app.hod.ui.components.Bar
 import app.hod.ui.components.Card
@@ -90,6 +90,7 @@ fun ProgressScreen(states: List<HabitState>, badges: List<Badge>, bottom: Dp, op
         }
         section(s.thisWeek)
         block("week") { WeekBars(states, today) }
+        block("challenge", top = 12.dp) { WeekCard(states, today) }
         section(s.consistency) { Txt(s.last17, Type.note, color = c.soft) }
         block("heat") { HeatMap(states, today) }
         section(s.badges)
@@ -110,7 +111,7 @@ fun ProgressScreen(states: List<HabitState>, badges: List<Badge>, bottom: Dp, op
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
                             Row {
                                 Txt(x.habit.name, Type.head, Modifier.weight(1f), maxLines = 1)
-                                Txt("${s.num(x.days)} / ${s.num(x.goal)}".let { "\u2066$it\u2069" }, Type.sub, color = c.soft)
+                                Txt("${s.num(x.days)} / ${s.num(x.target)}".let { "\u2066$it\u2069" }, Type.sub, color = c.soft)
                             }
                             Gap(5.dp)
                             Bar(x.fraction, hue.mark(c.dark), c.fill, height = 7.dp)

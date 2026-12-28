@@ -9,6 +9,7 @@ import app.hod.domain.HabitState
 import app.hod.domain.HabitType
 import app.hod.domain.Milestones
 import app.hod.domain.Progress
+import app.hod.domain.Stage
 import app.hod.domain.Win
 import app.hod.domain.epochDay
 import java.time.ZoneId
@@ -25,17 +26,19 @@ class Repo(private val db: HodDb, private val clock: () -> Long = System::curren
 
     /** [ticks] re-evaluates the states as time passes; each value is an epoch milli. */
     fun states(ticks: Flow<Long>): Flow<List<HabitState>> =
-        combine(dao.habits(), dao.entries(), dao.attempts(), dao.wins(), ticks) { habits, entries, attempts, wins, now ->
-            build(habits, entries, attempts, wins, now)
+        combine(dao.habits(), dao.entries(), combine(dao.attempts(), dao.stages(), ::Pair), dao.wins(), ticks) { habits, entries, (attempts, stages), wins, now ->
+            build(habits, entries, attempts, wins, stages, now)
         }
 
     val badges: Flow<List<Badge>> = dao.badges()
 
     suspend fun snapshot(now: Long = clock()): List<HabitState> =
-        build(dao.habitsNow(), dao.entriesNow(), dao.attemptsNow(), dao.winsNow(), now)
+        build(dao.habitsNow(), dao.entriesNow(), dao.attemptsNow(), dao.winsNow(), dao.stagesNow(), now)
 
-    private fun build(habits: List<Habit>, entries: List<Entry>, attempts: List<Attempt>, wins: List<Win>, now: Long) =
-        habits.map { h -> Progress.of(h, entries, attempts, wins.count { it.habitId == h.id }, now, zone) }
+    private fun build(habits: List<Habit>, entries: List<Entry>, attempts: List<Attempt>, wins: List<Win>, stages: List<Stage>, now: Long): List<HabitState> {
+        val byHabit = entries.groupBy { it.habitId }
+        return habits.map { h -> Progress.of(h, byHabit[h.id].orEmpty(), attempts, wins.count { it.habitId == h.id }, now, zone, stages) }
+    }
 
     suspend fun save(habit: Habit): Long {
         val id = if (habit.id == 0L) dao.add(habit.copy(sort = dao.lastSort() + 1))
@@ -46,24 +49,23 @@ class Repo(private val db: HodDb, private val clock: () -> Long = System::curren
         return id
     }
 
-    suspend fun setCount(habitId: Long, day: Long, count: Int) {
+    /** Returns the milestones this brought. */
+    suspend fun setCount(habitId: Long, day: Long, count: Int): List<Badge> {
         if (count <= 0) dao.clearEntry(habitId, day) else dao.put(Entry(habitId, day, count, clock()))
-        recordBadges()
-        onChange()
+        return recordBadges().also { onChange() }
     }
 
     /** One tap: adds one toward the target, or clears the day once it is full. */
-    suspend fun tap(habitId: Long, day: Long = today()) {
-        val habit = dao.habit(habitId) ?: return
-        if (habit.type != HabitType.BUILD) return
+    suspend fun tap(habitId: Long, day: Long = today()): List<Badge> {
+        val habit = dao.habit(habitId)?.takeIf { it.type == HabitType.BUILD } ?: return emptyList()
         val count = dao.count(habitId, day) ?: 0
-        setCount(habitId, day, if (count >= habit.target) 0 else count + 1)
+        return setCount(habitId, day, if (count >= habit.target) 0 else count + 1)
     }
 
     /** Fills the day; unlike [tap] this never clears it, so a repeated notification action is safe. */
-    suspend fun complete(habitId: Long, day: Long = today()) {
-        val habit = dao.habit(habitId) ?: return
-        if (habit.type == HabitType.BUILD) setCount(habitId, day, habit.target)
+    suspend fun complete(habitId: Long, day: Long = today()): List<Badge> {
+        val habit = dao.habit(habitId)?.takeIf { it.type == HabitType.BUILD } ?: return emptyList()
+        return setCount(habitId, day, habit.target)
     }
 
     suspend fun slip(habitId: Long, at: Long, trigger: String, note: String = "") {
@@ -86,8 +88,16 @@ class Repo(private val db: HodDb, private val clock: () -> Long = System::curren
         onChange()
     }
 
+    /** Opens the next stage. The one behind stays on record. */
     suspend fun setGoal(habitId: Long, days: Int) {
-        dao.habit(habitId)?.let { dao.update(it.copy(goalDays = days)) }
+        dao.habit(habitId)?.let { dao.update(it.copy(goalDays = days, endless = false)) }
+        recordBadges(celebrate = false)
+        onChange()
+    }
+
+    /** No goal from here on: only the next milestone and the record. */
+    suspend fun goEndless(habitId: Long) {
+        dao.habit(habitId)?.let { dao.update(it.copy(endless = true)) }
         onChange()
     }
 
@@ -98,17 +108,19 @@ class Repo(private val db: HodDb, private val clock: () -> Long = System::curren
             dao.deleteAttempts(habitId)
             dao.deleteWins(habitId)
             dao.deleteBadges(habitId)
+            dao.deleteStages(habitId)
         }
         onChange()
     }
 
     suspend fun badgeSeen(habitId: Long) = dao.seen(habitId)
 
-    /** Records milestones reached since last time and returns the new ones. */
+    /** Records milestones and goals reached since last time and returns the new milestones. */
     suspend fun recordBadges(celebrate: Boolean = true): List<Badge> {
         val now = clock()
         return snapshot(now).filterNot { it.habit.archived }.flatMap { s ->
-            val reached = Milestones.reached(maxOf(s.days, if (s.isQuit) s.best else 0), s.goal)
+            if (s.goalReached && s.stages.none { it.goal == s.goal }) dao.add(Stage(s.habit.id, s.goal, now))
+            val reached = Milestones.reached(s.reached, s.goal)
             reached.map { days ->
                 // Only the furthest new milestone is worth interrupting for.
                 Badge(s.habit.id, days, now, seen = !celebrate || days != reached.last())
@@ -117,16 +129,17 @@ class Repo(private val db: HodDb, private val clock: () -> Long = System::curren
     }
 
     suspend fun export(): Backup =
-        Backup(dao.habitsNow(), dao.entriesNow(), dao.attemptsNow(), dao.winsNow(), dao.badgesNow())
+        Backup(dao.habitsNow(), dao.entriesNow(), dao.attemptsNow(), dao.winsNow(), dao.badgesNow(), dao.stagesNow())
 
     suspend fun import(b: Backup) {
         db.withTransaction {
-            dao.clearHabits(); dao.clearEntries(); dao.clearAttempts(); dao.clearWins(); dao.clearBadges()
+            dao.clearHabits(); dao.clearEntries(); dao.clearAttempts(); dao.clearWins(); dao.clearBadges(); dao.clearStages()
             dao.putHabits(b.habits)
             dao.putEntries(b.entries)
             dao.putAttempts(b.attempts)
             dao.putWins(b.wins)
             dao.putBadges(b.badges)
+            dao.putStages(b.stages)
         }
         onChange()
     }

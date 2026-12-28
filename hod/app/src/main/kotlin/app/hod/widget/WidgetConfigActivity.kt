@@ -22,6 +22,7 @@ import app.hod.ui.components.Page
 import app.hod.ui.components.block
 import app.hod.ui.screens.WidgetOptions
 import app.hod.ui.screens.WidgetStage
+import app.hod.ui.screens.bestDays
 import app.hod.ui.theme.Hod
 import app.hod.ui.theme.HodTheme
 
@@ -47,11 +48,13 @@ class WidgetConfigActivity : ComponentActivity() {
             var config by remember { mutableStateOf(store.get(id)) }
             HodTheme(settings) {
                 val s = Hod.s
+                val best = bestDays(active)
+                val open = (config.style?.reward?.days ?: 0) <= best
                 Page(kind.title(s), kind.about(s), onBack = ::finish) {
                     block { WidgetStage(kind, config, active, settings) }
-                    block(top = 18.dp) { WidgetOptions(if (kind.needsHabit) active else emptyList(), config.habitId, config.style, { config = config.copy(habitId = it) }) { config = config.copy(style = it) } }
+                    block(top = 18.dp) { WidgetOptions(if (kind.needsHabit) active else emptyList(), config.habitId, config.style, best, { config = config.copy(habitId = it) }) { config = config.copy(style = it) } }
                     block(top = 26.dp) {
-                        BigButton(s.save, icon = R.drawable.ib_check) {
+                        BigButton(s.save, icon = R.drawable.ib_check, enabled = open) {
                             store.put(id, config)
                             HodApp.of(this@WidgetConfigActivity).engine.poke()
                             setResult(Activity.RESULT_OK, result)

@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -49,7 +48,7 @@ fun Sheet(title: String, onClose: () -> Unit, onConfirm: (() -> Unit)? = null, c
         onClose, sheetState = state, shape = RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp),
         containerColor = if (c.dark) c.card else c.page, contentColor = c.ink, tonalElevation = 0.dp,
         scrimColor = Color.Black.copy(alpha = if (c.dark) 0.5f else 0.28f),
-        dragHandle = { Box(Modifier.padding(top = 8.dp).size(38.dp, 5.dp).clip(CircleShape).background(c.faint)) },
+        dragHandle = { Box(Modifier.padding(top = 8.dp).size(38.dp, 5.dp).background(c.faint, CircleShape)) },
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Gutter).navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -64,6 +63,6 @@ fun Sheet(title: String, onClose: () -> Unit, onConfirm: (() -> Unit)? = null, c
 
 @Composable
 private fun Round(icon: Int, label: String, color: Color, ink: Color, onClick: () -> Unit) =
-    Box(Modifier.tap(scale = 0.9f, onClick = onClick).size(42.dp).clip(CircleShape).background(color).semantics { contentDescription = label }, Alignment.Center) {
+    Box(Modifier.tap(scale = 0.9f, onClick = onClick).size(42.dp).background(color, CircleShape).semantics { contentDescription = label }, Alignment.Center) {
         Glyph(icon, 18.dp, ink)
     }

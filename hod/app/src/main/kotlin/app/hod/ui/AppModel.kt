@@ -60,6 +60,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun archive(habitId: Long, archived: Boolean) = write { repo.setArchived(habitId, archived) }
     fun delete(habitId: Long) = write { repo.delete(habitId) }
     fun setGoal(habitId: Long, days: Int) = write { repo.setGoal(habitId, days) }
+    fun goEndless(habitId: Long) = write { repo.goEndless(habitId) }
     fun seen(habitId: Long) = write { repo.badgeSeen(habitId) }
     fun save(habit: Habit) = write { repo.save(habit) }
     fun saveAll(habits: List<Habit>) = write { habits.forEach { repo.save(it) } }

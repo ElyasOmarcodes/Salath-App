@@ -2,9 +2,12 @@ package app.hod.core
 
 import app.hod.data.Lang
 import app.hod.data.Settings
+import app.hod.domain.HabitState
 import app.hod.domain.HabitType
 import app.hod.domain.Quote
+import app.hod.domain.Rank
 import app.hod.domain.Recovery
+import app.hod.domain.Reward
 import app.hod.domain.Shamsi
 import app.hod.domain.Template
 import app.hod.domain.weekIndex
@@ -194,8 +197,7 @@ class Strings(val lang: Lang, private val localDigits: Boolean = true, private v
     val islipped = t("ونه توانېدم، له سره پیلوم", "I slipped, start again")
     val recovery = t("بدن دې رغېږي", "Your body is healing")
     val recoverySource = t("سرچینه: د روغتیا نړیوال سازمان", "Source: World Health Organization")
-    val goalReached = t("موخې ته ورسېدې!", "Goal reached!")
-    val extendGoal = t("موخه لوړه کړه", "Raise the goal")
+    val changeGoal = t("موخه بدله کړه", "Change the goal")
     val deleteTitle = t("دا عادت ړنګ شي؟", "Delete this habit?")
     val deleteBody = t("ټولې ورځې، پړاوونه او تاریخ به د تل لپاره ړنګ شي.", "All its days, milestones and history will be gone for good.")
     val legendDone = t("بریالۍ", "Done")
@@ -203,6 +205,90 @@ class Strings(val lang: Lang, private val localDigits: Boolean = true, private v
     val legendToday = t("نن", "Today")
     val legendFuture = t("راتلونکې", "Ahead")
     val missedNote = t("پاتې شوې ورځ هېڅ نه پاکوي؛ یوازې مزل یوه ورځ اوږدوي.", "A missed day erases nothing. The road just grows by one day.")
+
+    // Stages: what comes after a goal
+    fun rank(r: Rank) = when (r) {
+        Rank.NEW -> t("نوی مزل", "New journey")
+        Rank.WAYFARER -> t("لاروی", "Wayfarer")
+        Rank.STEADY -> t("ټینګ", "Steady")
+        Rank.RESOLUTE -> t("هوډمن", "Resolute")
+        Rank.BRAVE -> t("زړور", "Brave")
+        Rank.STRONG -> t("پیاوړی", "Strong")
+        Rank.VALIANT -> t("باتور", "Valiant")
+        Rank.CHAMPION -> t("اتل", "Champion")
+        Rank.HONOURED -> t("ویاړلی", "Honoured")
+        Rank.PEERLESS -> t("بېساری", "Peerless")
+        Rank.EVERLASTING -> t("تلپاتې", "Everlasting")
+    }
+
+    fun reward(r: Reward) = when (r) {
+        Reward.SUNSET -> t("لمر پرېواته", "Sunset")
+        Reward.AURORA -> t("شمالي رڼا", "Aurora")
+        Reward.GOLD -> t("زرین", "Gold")
+        Reward.STARS -> t("ستوري", "Stars")
+    }
+
+    fun stageN(n: Int) = when (n) {
+        1 -> t("لومړۍ مرحله", "Stage 1")
+        2 -> t("دوهمه مرحله", "Stage 2")
+        3 -> t("درېیمه مرحله", "Stage 3")
+        else -> t("${num(n)}مه مرحله", "Stage ${num(n)}")
+    }
+
+    val stageTitle = t("موخه دې بشپړه کړه!", "You met your goal!")
+    fun stageBody(name: String, days: Int) = t("«$name» — ${days(days)}. دا پای نه دی؛ له دې ځایه نوی مزل پیلېږي.", "“$name” — ${days(days)}. This is not the end. A new road starts here.")
+    val nextQuestion = t("بلې مرحلې ته دوام ورکړو؟", "Shall we go on to the next stage?")
+    val nextStage = t("بله مرحله", "Next stage")
+    val pickNext = t("بله مرحله وټاکه", "Pick the next stage")
+    fun goFor(goal: Int) = t("${milestone(goal)}${if (milestone(goal) == days(goal)) "" else " (${days(goal)})"}", "${milestone(goal)}${if (milestone(goal) == days(goal)) "" else " (${days(goal)})"}")
+    fun goForWhy(left: Int, rank: Rank) = t("${days(left)} نورې • د «${rank(rank)}» مرتبه", "${days(left)} more • the rank of ${rank(rank)}")
+    fun aLittle(n: Int) = t("${days(n)} نورې", "${days(n)} more")
+    fun aLittleWhy(goal: Int) = t("تر ${num(goal)} پورې، ورو خو ټینګ", "Up to ${num(goal)}, slow but steady")
+    val endless = t("بې‌پایه مزل", "Endless road")
+    val endlessWhy = t("موخه نشته؛ یوازې د خپل ریکارډ ماتول", "No goal, only your own record to beat")
+    val otherWays = t("نورې لارې", "Other ways")
+    val chooseOwn = t("خپله یې وټاکم", "Let me choose")
+    val decideLater = t("وروسته پرېکړه کوم", "I'll decide later")
+    val stillCounting = t("که څه ونه ټاکې هم، ورځې دې لا شمېرل کېږي.", "Your days keep counting even if you choose nothing.")
+    fun past(n: Int) = t("له موخې ${days(n)} وړاندې", "${days(n)} past the goal")
+    fun accept(goal: Int) = t("${num(goal)} ورځو ته ځم", "Go for ${num(goal)} days")
+    fun accepted(goal: Int, left: Int) = t("نوې مرحله پیل شوه: ${days(goal)}. ${daysLeft(left)}.", "A new stage has begun: ${days(goal)}. ${daysLeft(left)}.")
+
+    val newRecord = t("نوی ریکارډ!", "New record!")
+    fun recordIn(n: Int) = t("ریکارډ ته ${days(n)}", "${days(n)} to your record")
+    val rankLabel = t("مرتبه", "Rank")
+    fun rankUp(r: Rank) = t("نوې مرتبه: ${rank(r)}", "New rank: ${rank(r)}")
+    fun toRank(n: Int, r: Rank) = t("«${rank(r)}» ته ${days(n)}", "${days(n)} to ${rank(r)}")
+    val ladder = t("د هوډ غر", "The mountain")
+    val ladderBody = t("هره مرتبه د تل لپاره ستا ده؛ لغزش یې نه شي اخیستلای.", "Every rank is yours for good. A slip cannot take it away.")
+    val youAreHere = t("دلته یې", "You are here")
+    val start0 = t("له دې ځایه پیل", "Where it starts")
+    val stagesBehind = t("بشپړې شوې مرحلې", "Stages completed")
+    val summit = t("څوکه", "Summit")
+    fun rewardOpens(r: Reward) = t("د «${reward(r)}» ویجټ بڼه", "The ${reward(r)} widget look")
+    fun rewardOpen(r: Reward) = t("نوې بڼه خلاصه شوه: «${reward(r)}» ویجټ", "New look unlocked: ${reward(r)} widgets")
+    fun rewardLocked(r: Reward) = t("«${reward(r)}» بڼه په ${num(r.days)} ورځو خلاصېږي", "${reward(r)} unlocks at ${num(r.days)} days")
+
+    /** What lies just ahead: the record when it is closer than the next milestone. */
+    fun lead(x: HabitState): String {
+        val gap = x.toRecord
+        return when {
+            x.onRecord -> t("$newRecord بل: ${milestone(x.nextMilestone)}", "$newRecord Next: ${milestone(x.nextMilestone)}")
+            gap != null && gap <= x.nextMilestone - x.run -> recordIn(gap)
+            else -> nextStop(x.nextMilestone)
+        }
+    }
+
+    /** How far the target is, or the question that waits for an answer. */
+    fun ahead(x: HabitState) = if (x.choosing) pickNext else daysLeft(x.remaining)
+
+    val weekGoal = t("د دې اوونۍ ننګونه", "This week's challenge")
+    fun fullDays(n: Int) = if (n == 1) t("یوه بشپړه ورځ", "1 full day") else t("${num(n)} بشپړې ورځې", "${num(n)} full days")
+    fun weekTarget(n: Int) = t("موخه: ${fullDays(n)}", "Target: ${fullDays(n)}")
+    fun weekBefore(n: Int) = t("تېره اوونۍ: ${fullDays(n)}", "Last week: ${fullDays(n)}")
+    val weekHow = t("هغه ورځ بشپړه ده چې ټول کارونه پکې وشي.", "A day is full when everything in it is done.")
+    val weekMet = t("ننګونه دې وګټله!", "Challenge won!")
+    fun weeksWon(n: Int) = t("${num(n)} اوونۍ پرله‌پسې", "${num(n)} weeks in a row")
 
     // Relapse
     val slipTitle = t("پروا نه کوي. بیا پاڅېږه.", "It's alright. Rise again.")
@@ -273,6 +359,7 @@ class Strings(val lang: Lang, private val localDigits: Boolean = true, private v
     val pinUnsupported = t("ستا لانچر دا نه مني. پر کور پاڼه ګوته ونیسه او «ویجټونه» وټاکه.", "Your launcher does not support this. Long-press the home screen and choose Widgets.")
     val widgetHabit = t("عادت", "Habit")
     val widgetStyle = t("بڼه", "Style")
+    val widgetSizes = t("پر کور پاڼه یې وڅنډوه او کوچنی یا لوی یې کړه؛ ویجټ له هرې کچې سره خپله بڼه جوړوي.", "Resize any widget on the home screen, small or large. It redraws itself for the space it has.")
     val auto = t("خپلکار", "Automatic")
     val vivid = t("رنګین", "Vivid")
     val clear = t("شیشه", "Glass")
@@ -336,6 +423,8 @@ class Strings(val lang: Lang, private val localDigits: Boolean = true, private v
     val messages = t("خبرې او یادونې", "Messages")
     val courageMessages = t("د زړورتیا خبرې", "Words of courage")
     val courageTimes = t("وختونه", "Times")
+    val coach = t("هڅونې او ننګونې", "Encouragement and challenges")
+    val coachD = t("بله مرحله، ریکارډ او د اوونۍ لنډیز؛ په ورځ کې تر یوې زیاته نه", "Next stage, records and a weekly recap, at most one a day")
     val eveningCheck = t("د ماښام یادونه", "Evening check-in")
     val eveningCheckD = t("که د ورځې کار پاتې وي", "If something is still undone")
     val quoteEvery = t("په ویجټ کې نوې خبره", "New line on widgets")
@@ -383,6 +472,18 @@ class Strings(val lang: Lang, private val localDigits: Boolean = true, private v
     fun remindBuild(name: String) = t("د «$name» وخت دی", "Time for “$name”")
     fun remindQuit(name: String, days: Int) = t("$name — ${days(days)}", "$name — ${days(days)}")
     fun milestoneTitle(days: Int) = t("${milestone(days)} — مبارک شه!", "${milestone(days)} — congratulations!")
+    fun chooseTitle(name: String, days: Int) = t("$name — ${days(days)} بشپړې", "$name — ${days(days)} done")
+    fun chooseBody(goal: Int) = t("$nextQuestion بل ځای: ${goFor(goal)}. ورځې دې لا شمېرل کېږي.", "$nextQuestion Next: ${goFor(goal)}. Your days are still counting.")
+    fun recordTitle(left: Int) = t("خپل ریکارډ ته دې ${days(left)} پاتې دي", "${days(left)} to beat your record")
+    fun recordBody(name: String, best: Int) = t("«$name»: تر ټولو ښه دې ${days(best)} وې. دا ځل ترې اوړې.", "“$name”: your best was ${days(best)}. This time you go past it.")
+    fun recordDone(name: String, days: Int) = t("«$name» — ${days(days)}. تر نن مخکې دې دومره اوږد مزل نه و کړی.", "“$name” — ${days(days)}. You have never come this far before.")
+    fun nearTitle(left: Int, target: Int) = t("«${milestone(target)}» ته یوازې ${days(left)}", "Only ${days(left)} to ${milestone(target)}")
+    fun nearBody(name: String) = t("«$name» — نېږدې شوې. مه یې پرېږده.", "“$name” — you are close. Hold on.")
+    val returnTitle = t("نن بیا پیل کړه", "Begin again today")
+    fun returnBody(name: String) = t("«$name» تېر ځل پاتې شو. یو ځل پاتې کېدل عادت نه ماتوي؛ دوهم ځل یې مه پرېږده.", "“$name” was missed last time. One miss does not break a habit. Do not miss twice.")
+    val weekTitle = t("ستا اوونۍ", "Your week")
+    fun weekWonBody(done: Int, next: Int) = t("${fullDays(done)}. $weekMet د راتلونکې اوونۍ موخه: ${num(next)}.", "${fullDays(done)}. $weekMet Next week: ${num(next)}.")
+    fun weekBody(done: Int, target: Int) = t("${num(done)} له ${num(target)} بشپړو ورځو. سبا نوې اوونۍ ده؛ له سره یې پیل کړه.", "${num(done)} of ${num(target)} full days. Tomorrow a new week begins.")
     val eveningTitle = t("ورځ لا پای ته نه ده رسېدلې", "The day is not over yet")
     fun eveningBody(names: String) = t("دا دې پاتې دي: $names", "Still to do: $names")
     fun guardTitle(name: String, days: Int) = "$name • ${days(days)}"

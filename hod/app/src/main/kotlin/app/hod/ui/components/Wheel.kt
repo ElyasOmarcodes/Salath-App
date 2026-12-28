@@ -22,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
@@ -102,7 +101,7 @@ fun Wheel(items: List<String>, selected: Int, label: String, modifier: Modifier 
 @Composable
 fun WheelRow(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth(), Alignment.Center) {
-        Box(Modifier.fillMaxWidth().height(RowHeight).clip(CircleShape).background(Hod.colors.fill))
+        Box(Modifier.fillMaxWidth().height(RowHeight).background(Hod.colors.fill, CircleShape))
         content()
     }
 }

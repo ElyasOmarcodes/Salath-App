@@ -18,6 +18,7 @@ sealed interface Due {
     data class Midnight(override val at: Long) : Due
     data class Courage(override val at: Long, val slot: Int) : Due
     data class Evening(override val at: Long) : Due
+    data class Coach(override val at: Long) : Due
     data class QuoteTurn(override val at: Long) : Due
 }
 
@@ -42,6 +43,7 @@ object Planner {
             for (hour in s.quoteHours until 24 step s.quoteHours) offer(Due.QuoteTurn(at(hour * 60)))
             if (s.courage) s.courageTimes.forEachIndexed { i, m -> offer(Due.Courage(at(m), i)) }
             if (s.evening) offer(Due.Evening(at(s.eveningAt)))
+            if (s.coach) offer(Due.Coach(at(s.coachAt)))
             for (h in habits) {
                 if (!h.isQuit && !h.habit.isScheduled(day)) continue
                 for (m in h.habit.reminders) offer(Due.Reminder(at(m), h.habit.id))
