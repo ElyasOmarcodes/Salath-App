@@ -84,8 +84,13 @@ private fun Main(model: AppModel, settings: Settings, all: List<HabitState>, bad
     fun open(route: String) = nav.navigate(route) { launchSingleTop = true }
 
     val link by model.link.collectAsStateWithLifecycle()
+    // Coming back from a link, the tab left behind should not be built only to be replaced.
+    remember { model.link.value?.let { tab = tabOf(it) } }
     LaunchedEffect(link) {
-        link?.let { follow(it, nav) { t -> tab = t } }
+        link?.let {
+            tab = tabOf(it)
+            follow(it, nav)
+        }
         model.link.value = null
     }
 
@@ -134,7 +139,9 @@ private fun Gone(nav: NavHostController, all: List<HabitState>) {
     Box(Modifier.fillMaxSize().background(Hod.colors.page))
 }
 
-private fun follow(uri: Uri, nav: NavHostController, onTab: (Int) -> Unit) {
+private fun tabOf(uri: Uri) = listOf("home", "progress", "courage", "widgets", "settings").indexOf(uri.host).coerceAtLeast(0)
+
+private fun follow(uri: Uri, nav: NavHostController) {
     val id = uri.lastPathSegment?.toLongOrNull() ?: 0L
     nav.popBackStack("home", false)
     when (uri.host) {
@@ -142,11 +149,6 @@ private fun follow(uri: Uri, nav: NavHostController, onTab: (Int) -> Unit) {
         "sos" -> nav.navigate("sos/$id")
         "new" -> nav.navigate("edit/0")
         "always" -> nav.navigate("always")
-        "progress" -> onTab(1)
-        "courage" -> onTab(2)
-        "widgets" -> onTab(3)
-        "settings" -> onTab(4)
-        else -> onTab(0)
     }
 }
 

@@ -57,6 +57,7 @@ import app.hod.ui.theme.Hod
 import app.hod.ui.theme.LocalInk
 import app.hod.ui.theme.Txt
 import app.hod.ui.theme.Type
+import app.hod.ui.theme.WhiteSystemBars
 import kotlin.math.absoluteValue
 
 /** One brave line per page, edge to edge. */
@@ -64,6 +65,7 @@ import kotlin.math.absoluteValue
 fun CourageScreen(settings: Settings, bottom: Dp, onFavorite: (Int) -> Unit) {
     val s = Hod.s
     val context = LocalContext.current
+    WhiteSystemBars()
     var filter by rememberSaveable { mutableIntStateOf(0) }
     val lines = remember(filter, if (filter == 1) settings.favorites else null) {
         Quotes.all.withIndex().filter { (i, q) ->

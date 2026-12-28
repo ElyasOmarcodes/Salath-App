@@ -70,6 +70,7 @@ import app.hod.ui.theme.Hod
 import app.hod.ui.theme.LocalInk
 import app.hod.ui.theme.Txt
 import app.hod.ui.theme.Type
+import app.hod.ui.theme.WhiteSystemBars
 import app.hod.ui.theme.rememberHaptics
 import kotlin.math.PI
 import kotlin.math.cos
@@ -81,6 +82,7 @@ import kotlinx.coroutines.delay
 fun SosScreen(quits: List<HabitState>, start: HabitState?, onWin: (Long) -> Unit, onSlip: (Long) -> Unit, onClose: () -> Unit) {
     val s = Hod.s
     val view = LocalView.current
+    WhiteSystemBars()
     var chosen by remember { mutableStateOf(start?.habit?.id ?: quits.singleOrNull()?.habit?.id) }
     var won by remember { mutableStateOf(false) }
     val x = quits.firstOrNull { it.habit.id == chosen } ?: start

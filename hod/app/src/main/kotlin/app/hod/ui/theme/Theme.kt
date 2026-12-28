@@ -12,6 +12,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
@@ -160,9 +163,19 @@ fun Txt(
 ) {
     val colors = LocalColors.current
     var merged = style.copy(color = if (color == Color.Unspecified) colors.ink else color)
-    if (align != null) merged = merged.copy(textAlign = align)
+    // Centred lines share their words out evenly, so none is left alone at the end.
+    if (align != null) merged = merged.copy(textAlign = align, lineBreak = if (align == TextAlign.Center) LineBreak.Heading else merged.lineBreak)
     if (size != TextUnit.Unspecified) merged = merged.copy(fontSize = size)
     BasicText(text, modifier, merged, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+}
+
+/** How many pages on screen are dark whatever the theme says; the clock and battery turn white over them. */
+val nightPages = mutableIntStateOf(0)
+
+@Composable
+fun WhiteSystemBars() = DisposableEffect(Unit) {
+    nightPages.intValue++
+    onDispose { nightPages.intValue-- }
 }
 
 /** Haptics that respect the setting. */

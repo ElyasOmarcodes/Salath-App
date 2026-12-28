@@ -97,7 +97,7 @@ fun WidgetGallery(states: List<HabitState>, settings: Settings, problems: Int, b
                             }
                             Box(
                                 Modifier.padding(start = 10.dp).tap(scale = 0.92f, label = s.addToHome) {
-                                    if (!Widgets.pin(context, kind, WidgetConfig(habitId, style))) Toast.makeText(context, s.pinUnsupported, Toast.LENGTH_LONG).show()
+                                    if (!Widgets.pin(context, kind, WidgetConfig(habitId, style), Widgets.data(states, settings, System.currentTimeMillis()))) Toast.makeText(context, s.pinUnsupported, Toast.LENGTH_LONG).show()
                                 }.size(44.dp).background(Hod.colors.accent, CircleShape), Alignment.Center,
                             ) { Glyph(R.drawable.ib_plus, 19.dp, Color.White, label = s.addToHome) }
                         }

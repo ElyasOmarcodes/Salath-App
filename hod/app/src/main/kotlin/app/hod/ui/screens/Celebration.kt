@@ -43,6 +43,7 @@ import app.hod.ui.theme.Hod
 import app.hod.ui.theme.LocalInk
 import app.hod.ui.theme.Txt
 import app.hod.ui.theme.Type
+import app.hod.ui.theme.WhiteSystemBars
 import app.hod.ui.theme.rememberHaptics
 import app.hod.widget.WidgetPainter
 import java.io.File
@@ -51,6 +52,7 @@ import java.io.File
 fun Celebration(x: HabitState, days: Int, onClose: () -> Unit) {
     val s = Hod.s
     val context = LocalContext.current
+    WhiteSystemBars()
     val haptics = rememberHaptics()
     val hue = Palette.hue(x.habit.color)
     val pop = remember { Animatable(0.6f) }

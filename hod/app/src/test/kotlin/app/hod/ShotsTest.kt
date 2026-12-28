@@ -24,6 +24,7 @@ import app.hod.data.Settings
 import app.hod.data.ThemeMode
 import app.hod.ui.AppModel
 import app.hod.ui.Root
+import app.hod.ui.theme.nightPages
 import app.hod.widget.WidgetConfig
 import app.hod.widget.WidgetKind
 import app.hod.widget.WidgetPainter
@@ -32,6 +33,8 @@ import app.hod.widget.Widgets
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -52,7 +55,7 @@ abstract class Shots {
     protected lateinit var s: Strings
     private var suffix = ""
 
-    @Before fun fresh() { app.prefs.update { Settings() } }
+    @Before fun fresh() { app.prefs.update { Settings() }; nightPages.intValue = 0 }
 
     protected fun start(settings: Settings, demo: Boolean = true, celebrate: Boolean = false) {
         app.prefs.update { settings }
@@ -162,6 +165,28 @@ class ShotsTest : Shots() {
 
     @Test fun celebration() {
         start(light, celebrate = true); shot("23-celebration")
+        assertEquals("white clock over the celebration", 1, nightPages.intValue)
+        // One celebration per habit, each closed by its own tap.
+        val waiting = runBlocking { app.repo.export() }.badges.filter { !it.seen }.distinctBy { it.habitId }.size
+        repeat(waiting) { tapText(s.goOn) }
+        assertEquals("the theme's own clock again", 0, nightPages.intValue)
+        tapText(s.courage, last = true)
+        assertEquals("white clock over the courage page", 1, nightPages.intValue)
+    }
+
+    @Test fun aLinkOpensItsTab() {
+        app.prefs.update { light }
+        s = Strings(light)
+        model = AppModel(app)
+        model.link.value = android.net.Uri.parse("hod://widgets")
+        compose.mainClock.autoAdvance = false
+        compose.setContent { Root(model) }
+        settle()
+        fun selected(title: String) = compose.onAllNodes(hasText(title) or hasContentDescription(title)).onLast().fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.Selected) { null }
+        assertEquals(true, selected(s.widgets))
+        model.link.value = android.net.Uri.parse("hod://home"); settle()
+        assertEquals(true, selected(s.today))
+        assertNull(model.link.value)
     }
 
     @Test fun onboarding() {

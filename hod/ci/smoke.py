@@ -77,6 +77,11 @@ def tap(*labels, seconds=20, required=True):
     return False
 
 
+def see(label, name, seconds=30):
+    """Waits for a text to appear: emulators draw in software, so fixed pauses mislead."""
+    until(name, lambda: any(label in n.get("text", "") + n.get("content-desc", "") for n in nodes()), seconds)
+
+
 def go(link):
     sh(f"am start -W -a android.intent.action.VIEW -d hod://{link} -n {PKG}/.MainActivity")
     time.sleep(2.2)
@@ -91,7 +96,8 @@ def guard_alive():
 
 
 def alarm_armed():
-    return f"{PKG}.TICK" in sh("dumpsys alarm")
+    # Only alarms still waiting count: newer Androids also print the removed ones.
+    return re.search(rf"Alarm\{{[^}}\n]*\b{re.escape(PKG)}\}}\s*\n\s*tag=\S*{re.escape(PKG)}\.TICK", sh("dumpsys alarm")) is not None
 
 
 def notified(channel):
@@ -115,6 +121,8 @@ start = sh(f"am start -W -n {PKG}/.MainActivity")
 print(start.strip())
 time.sleep(4)
 ok("starts", bool(pid()))
+see("ژوندي ویجټونه", "welcome page is drawn")
+time.sleep(2)
 shot("01-welcome")
 tap("دوام")
 tap("دوام")
@@ -140,8 +148,10 @@ for link in ("habit/1", "sos/1", "progress", "courage", "widgets", "settings", "
 # ---- widgets
 go("widgets")
 if tap("کور پاڼې ته یې ورزیاته کړه"):
+    time.sleep(3)
     shot("20-pin-dialog")
-    tap("add to home", "add automatically", "add widget", "add", seconds=15)
+    # Older launchers title the window "Add to Home screen", so their button comes first.
+    tap("add automatically", "add to home", "add widget", "add", seconds=15)
     sh("input keyevent KEYCODE_HOME")
     time.sleep(3)
     until("widget is on the home screen", lambda: re.search(rf"{PKG}/\S*Widget", sh("dumpsys appwidget").split("Widgets:")[-1]) is not None)
@@ -168,16 +178,43 @@ time.sleep(2)
 shot("41-notifications")
 sh("cmd statusbar collapse")
 go("home")
-time.sleep(1)
+see("مبارک شه", "the milestone is celebrated in the app")
+time.sleep(2)
 shot("42-celebration")
+tap("مخ پر وړاندې")
+see("بېړنۍ مرسته", "a link opens its own page after a restart")
+shot("43-today-next-day")
+
+# ---- how quickly it opens, once the system has compiled it as it does after an install
+sh(f"cmd package compile -m speed-profile -f {PKG}")
+
+
+def cold(component):
+    times = []
+    for _ in range(3):
+        sh("input keyevent KEYCODE_HOME")
+        time.sleep(1)
+        sh(f"am force-stop {component.split('/')[0]}")
+        time.sleep(1)
+        found = re.search(r"TotalTime: (\d+)", sh(f"am start -W -n {component}"))
+        times.append(int(found.group(1)) if found else -1)
+        time.sleep(2)
+    return times
+
+
+print("cold start ms:", PKG, cold(f"{PKG}/.MainActivity"), "| system settings", cold("com.android.settings/.Settings"))
 
 # ---- a reboot: everything the app had scheduled is gone, only the broadcast arrives
+sh("input keyevent KEYCODE_HOME")
 sh(f"am force-stop {PKG}")
+time.sleep(1)
 ok("force stop clears the alarm", not alarm_armed())
 sh(f"am broadcast -a android.intent.action.BOOT_COMPLETED --include-stopped-packages -p {PKG}")
 until("alarm is armed after boot", alarm_armed)
 until("service runs after boot", guard_alive)
 
+with open(f"{OUT}/alarms.txt", "w") as f:
+    f.write(sh("dumpsys alarm"))
 log = adb("logcat", "-d", "-v", "time")
 with open(f"{OUT}/logcat.txt", "w") as f:
     f.write(log)

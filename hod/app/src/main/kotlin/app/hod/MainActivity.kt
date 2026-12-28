@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.hod.data.ThemeMode
 import app.hod.ui.AppModel
 import app.hod.ui.Root
+import app.hod.ui.theme.nightPages
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
@@ -32,9 +33,10 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
             // The app's own theme choice decides the colour of the clock and battery.
-            LaunchedEffect(dark) {
+            val white = dark || nightPages.intValue > 0
+            LaunchedEffect(white) {
                 val clear = android.graphics.Color.TRANSPARENT
-                val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+                val style = if (white) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
                 enableEdgeToEdge(style, style)
                 if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
             }

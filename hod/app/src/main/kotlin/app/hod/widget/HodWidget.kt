@@ -229,7 +229,7 @@ object Widgets {
     fun isDark(r: Resources) = r.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     /** Asks the launcher to place a widget; false when it does not support being asked. */
-    fun pin(context: Context, kind: WidgetKind, config: WidgetConfig): Boolean {
+    fun pin(context: Context, kind: WidgetKind, config: WidgetConfig, data: WidgetData): Boolean {
         val manager = AppWidgetManager.getInstance(context) ?: return false
         if (!manager.isRequestPinAppWidgetSupported) return false
         WidgetStore(context).pending = config
@@ -238,7 +238,16 @@ object Widgets {
             context, 0, ActionReceiver.intent(context, ActionReceiver.PINNED, 0),
             PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0),
         )
-        return manager.requestPinAppWidget(component(context, kind), null, done)
+        val picture = WidgetPainter.paint(
+            context, kind, config, data, kind.previewW.toFloat(), kind.previewH.toFloat(),
+            context.resources.displayMetrics.density, radius(context), isDark(context.resources), stillClock = true,
+        )
+        val preview = RemoteViews(context.packageName, R.layout.widget).apply {
+            setImageViewBitmap(R.id.image, picture.bitmap)
+            (zoneIds + R.id.clock).forEach { setViewVisibility(it, View.GONE) }
+        }
+        val extras = Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview) }
+        return manager.requestPinAppWidget(component(context, kind), extras, done)
     }
 }
 
